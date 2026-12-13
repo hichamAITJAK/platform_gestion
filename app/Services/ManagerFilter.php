@@ -6,16 +6,19 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What a manager (team leader) may read and write — docs/04 "Managers", same as mgr_view() and
- * mgr_merge() in reference-server/mock_server.py. Security is here, never only in the page.
+ * What a team user (Manager or Partner, app v128) may read and write — docs/04 "Team users: Manager and
+ * Partner", as mgr_view(), people(), team_merge(), member_role() and merge_entries() in
+ * reference-server/mock_server.py. Security is here, never only in the page.
  *
- * A (read)  = the Finances business ids the manager may see (wsg/main.spaces[].id), from
- *             ws/meta.team.members[].fin (kept in manager_finance_access by TeamSync on every save of ws/meta).
- * W (write) = the part of A shared as "Can add entries" (can_edit). The rest of A is view only (a partner).
- * Every write rule uses W, never A. Never Personal, never Debt, never another business.
+ * A = the Finances business ids of this team user (wsg/main.spaces[].id), from ws/meta.team.members[].fin
+ *     (kept in manager_finance_access by TeamSync on every save of ws/meta). Read AND write use A.
+ *     fin.all (managers only) = every business; otherwise fin.spaces (an old fin.view counts too).
  *
- * "by" on an entry = the ws/meta.team.members[].id of the team user who ADDED it (Karim's own have none).
- * It is stamped only on a manager's new entries; any edit keeps the "by" the entry already had.
+ * Entries (wsg/y{YYYY}):
+ *  - "by"  = the member id of who ADDED the entry: set by the server on new entries, kept on edits.
+ *  - "for" = a manager adds entries for Karim ("owner") or for a partner of that business.
+ *  - A manager changes or deletes any entry in A. A partner only his own (by = him), and never sets "for".
+ *  - A server entry that lives in another business is never touched.
  */
 class ManagerFilter
 {
@@ -25,40 +28,104 @@ class ManagerFilter
 
     public function __construct(private DocumentStore $store) {}
 
-    /**
-     * This manager's Finances access right now (recomputed on every request).
-     *
-     * @return array{read: list<string>, write: list<string>, ro: list<string>}
-     */
-    public function access(User $user): array
-    {
-        $rows = DB::table('manager_finance_access')->where('user_id', $user->id)->get(['all_spaces', 'space_id', 'can_edit']);
-        $clean = fn (array $ids) => array_values(array_unique(array_filter($ids, fn ($id) => is_string($id) && $id !== '' && $id !== 'personal')));
-        if ($rows->contains(fn ($r) => (bool) $r->all_spaces)) {
-            $main = self::decode($this->store->get('wsg/main')['data']);
-            $all = $clean(array_map(fn ($s) => $s->id ?? null, self::objects($main->spaces ?? null)));
-
-            return ['read' => $all, 'write' => $all, 'ro' => []];
-        }
-        $read = $clean($rows->pluck('space_id')->all());
-        $write = $clean($rows->filter(fn ($r) => (bool) $r->can_edit)->pluck('space_id')->all());
-
-        return ['read' => $read, 'write' => $write, 'ro' => array_values(array_diff($read, $write))];
-    }
-
-    /** A: the Finances business ids this manager may see. */
+    /** A: the Finances business ids this team user may see and write (recomputed on every request). */
     public function allowed(User $user): array
     {
-        return $this->access($user)['read'];
+        $rows = DB::table('manager_finance_access')->where('user_id', $user->id)->get(['all_spaces', 'space_id']);
+        if ($rows->contains(fn ($r) => (bool) $r->all_spaces)) {
+            return $this->allSpaces();
+        }
+
+        return self::clean($rows->pluck('space_id')->all());
     }
 
-    /** Documents a manager may read: ws/meta, wsg/main, wsg/y{YYYY} (filtered). Anything else → data null. */
+    /** Every Finances business id (wsg/main.spaces[].id). */
+    public function allSpaces(?object $main = null): array
+    {
+        $main ??= self::decode($this->store->get('wsg/main')['data']);
+
+        return self::clean(array_map(fn ($s) => $s->id ?? null, self::objects($main->spaces ?? null)));
+    }
+
+    /**
+     * The role of a ws/meta.team.members[] entry, as the app's memRole(): "partner" if role is "partner",
+     * or (old data, no role) if fin has only "view" businesses; otherwise "manager".
+     */
+    public static function memberRole(object $m): string
+    {
+        if (($m->role ?? null) === 'partner') {
+            return 'partner';
+        }
+        $fin = $m->fin ?? null;
+        $count = fn ($l) => is_array($l) ? count($l) : 0;
+        if (empty($m->role) && is_object($fin) && empty($fin->all) && $count($fin->view ?? null) > 0 && $count($fin->spaces ?? null) === 0) {
+            return 'partner';
+        }
+
+        return 'manager';
+    }
+
+    /** The businesses of a member: fin.all (managers only) = all, else fin.spaces ∪ fin.view. Null = no fin. */
+    public static function memberSpaces(object $m, string $role, array $all): array
+    {
+        $fin = $m->fin ?? null;
+        if (! is_object($fin)) {
+            return [];
+        }
+        if ($role === 'manager' && ! empty($fin->all)) {
+            return $all;
+        }
+        $list = fn ($l) => is_array($l) ? $l : [];
+
+        return self::clean([...$list($fin->spaces ?? null), ...$list($fin->view ?? null)]);
+    }
+
+    /**
+     * The team members of ws/meta: id, name, role, businesses.
+     *
+     * @return list<array{id: string, name: string, role: string, spaces: list<string>}>
+     */
+    public function members(?array $all = null): array
+    {
+        $meta = self::decode($this->store->get('ws/meta')['data']);
+        $all ??= $this->allSpaces();
+        $out = [];
+        foreach (self::objects($meta->team->members ?? null) as $m) {
+            $id = $m->id ?? null;
+            if (! is_string($id) || ! preg_match(self::ID_RE, $id)) {
+                continue;
+            }
+            $role = self::memberRole($m);
+            $out[] = ['id' => $id, 'name' => is_string($m->name ?? null) ? $m->name : '', 'role' => $role, 'spaces' => self::memberSpaces($m, $role, $all)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * "people" in a team user's wsg/main: every team member (him too) with at least one business in A,
+     * with only their businesses inside A. Built on each read, never stored.
+     */
+    public function people(array $allowed, ?array $all = null): array
+    {
+        $out = [];
+        foreach ($this->members($all) as $m) {
+            $spaces = array_values(array_intersect($m['spaces'], $allowed));
+            if ($spaces) {
+                $out[] = ['id' => $m['id'], 'name' => $m['name'], 'role' => $m['role'], 'spaces' => $spaces];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Documents a team user may read: ws/meta, wsg/main, wsg/y{YYYY} (filtered). Anything else → data null. */
     public static function readable(string $path): bool
     {
         return $path === 'ws/meta' || self::writable($path);
     }
 
-    /** Documents a manager may write (merged): wsg/main and wsg/y{YYYY}. Anything else → 403. */
+    /** Documents a team user may write (merged): wsg/main and wsg/y{YYYY}. Anything else → 403. */
     public static function writable(string $path): bool
     {
         return $path === 'wsg/main' || (bool) preg_match(self::YEAR_RE, $path);
@@ -70,7 +137,7 @@ class ManagerFilter
         return preg_match(self::YEAR_RE, $path, $m) ? (int) $m[1] : null;
     }
 
-    /** The part of a document a manager gets (JSON text), or null. $allowed = A. */
+    /** The part of a document a team user gets (JSON text), or null. $allowed = A. */
     public function view(string $path, ?string $json, array $allowed): ?string
     {
         if ($json === null || ! self::readable($path)) {
@@ -91,7 +158,8 @@ class ManagerFilter
             $out = ['v' => 3, 'cats' => $cats, 'biz' => $biz, 'projects' => [], 'trash' => [], 'team' => ['members' => []]];
         } elseif ($path === 'wsg/main') {
             $spaces = array_values(array_filter(self::objects($d->spaces ?? null), fn ($s) => $in($s->id ?? null)));
-            $out = ['rate' => $d->rate ?? 10, 'years' => is_array($d->years ?? null) ? $d->years : [], 'spaces' => $spaces, 'debts' => [], 'cats' => []];
+            $out = ['rate' => $d->rate ?? 10, 'years' => is_array($d->years ?? null) ? $d->years : [], 'spaces' => $spaces, 'debts' => [], 'cats' => [],
+                'people' => $this->people($allowed, $this->allSpaces($d))];
         } else {
             $out = ['entries' => array_values(array_filter(self::objects($d->entries ?? null), fn ($e) => $in($e->s ?? null)))];
         }
@@ -100,55 +168,16 @@ class ManagerFilter
     }
 
     /**
-     * Does this save add an entry to a view-only business (A minus W)? Then it is refused (403).
-     * An entry counts as new only if its id was never in this document (now, or in the kept history):
-     * an out-of-date page that still shows an entry Karim deleted is not refused, the merge just keeps
-     * the server's copy. Changing, moving or deleting a view-only entry is never refused either: the
-     * merge ignores it, so nothing changes there whatever the browser sends.
+     * A team user's save of wsg/main: a manager changes only spaces[].projects of his businesses (A),
+     * a partner nothing. For both, a year their page knows about is added (the entry window opens a new year).
      */
-    public function refused(string $path, ?string $current, object $new, array $readOnly): bool
-    {
-        if (! $readOnly || self::year($path) === null) {
-            return false;
-        }
-        $known = [];
-        foreach (self::objects(self::decode($current)->entries ?? null) as $e) {
-            if (is_string($e->id ?? null)) {
-                $known[$e->id] = true;
-            }
-        }
-        foreach (self::objects($new->entries ?? null) as $e) {
-            if (! is_string($e->s ?? null) || ! in_array($e->s, $readOnly, true)) {
-                continue;
-            }
-            $id = $e->id ?? null;
-            if (! is_string($id) || ! preg_match(self::ID_RE, $id)) {
-                return true;
-            }
-            if (! isset($known[$id]) && ! DB::table('document_audit')->where('path', $path)
-                ->where('previous', 'like', '%"id":"'.str_replace('_', '\\_', $id).'"%')->exists()) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * A manager's save, merged into what the server has: only their "can add entries" businesses
-     * ($writable = W) change. $new is the decoded body data (objects). $by (their member id) is
-     * stamped on the entries they add; an entry they change keeps the "by" it had (or none).
-     */
-    public function merge(string $path, ?string $current, object $new, array $writable, string $by): string
+    public function teamMain(?string $current, object $new, array $allowed, string $role): string
     {
         $cur = self::decode($current);
-        $in = fn ($id) => is_string($id) && in_array($id, $writable, true);
-
-        if ($path === 'wsg/main') {
-            // Only spaces[i].projects of the manager's W spaces can change; everything else stays as on the server.
+        if ($role === 'manager') {
             $theirs = [];
             foreach (self::objects($new->spaces ?? null) as $s) {
-                if ($in($s->id ?? null)) {
+                if (is_string($s->id ?? null) && in_array($s->id, $allowed, true)) {
                     $theirs[$s->id] = $s;
                 }
             }
@@ -161,53 +190,155 @@ class ManagerFilter
                 $spaces[] = $s;
             }
             $cur->spaces = $spaces;
-            // A year the manager's page knows about (the entry window opens a new year) is added.
-            $years = is_array($cur->years ?? null) ? $cur->years : [];
-            foreach (is_array($new->years ?? null) ? $new->years : [] as $y) {
-                if (is_int($y) && $y >= 1900 && $y <= 2999 && ! in_array($y, $years, true)) {
-                    $years[] = $y;
-                }
-            }
-            sort($years);
-            $cur->years = $years;
-
-            return json_encode($cur, DocumentStore::JSON_FLAGS);
         }
-
-        // wsg/y{YYYY}: the server's entries outside W stay as they are; inside W the manager's list wins
-        // (add, change, delete). Order as the app keeps it: changed entries stay in place, new ones go last.
-        $outside = [];
-        foreach (self::objects($cur->entries ?? null) as $e) {
-            if (! $in($e->s ?? null) && is_string($e->id ?? null)) {
-                $outside[$e->id] = true;
+        $years = is_array($cur->years ?? null) ? $cur->years : [];
+        foreach (is_array($new->years ?? null) ? $new->years : [] as $y) {
+            if (is_int($y) && $y >= 1900 && $y <= 2999 && ! in_array($y, $years, true)) {
+                $years[] = $y;
             }
         }
-        $theirs = $loose = [];
-        foreach (self::objects($new->entries ?? null) as $e) {
-            if (! $in($e->s ?? null) || (is_string($e->id ?? null) && isset($outside[$e->id]))) {
-                continue;   // view only, another business, Personal, or an id that belongs to an entry outside W
-            }
-            if (is_string($e->id ?? null)) {
-                $theirs[$e->id] = $e;
-            } else {
-                $loose[] = $e;
-            }
-        }
-        $out = [];
-        foreach (self::objects($cur->entries ?? null) as $e) {
-            if (! $in($e->s ?? null)) {
-                $out[] = $e;               // not theirs to change: untouched
-            } elseif (is_string($e->id ?? null) && isset($theirs[$e->id])) {
-                $out[] = self::same($e, $theirs[$e->id]) ? $e : self::withBy($theirs[$e->id], $e->by ?? null);
-                unset($theirs[$e->id]);
-            }                              // else: deleted by the manager
-        }
-        foreach ([...array_values($theirs), ...$loose] as $e) {
-            $out[] = self::withBy($e, $by);   // new: added by this manager, whatever "by" the browser sent
-        }
-        $cur->entries = $out;
+        sort($years);
+        $cur->years = $years;
 
         return json_encode($cur, DocumentStore::JSON_FLAGS);
+    }
+
+    /**
+     * A team user's save of wsg/y{YYYY}, merged by entry id into what the server has now (team_merge()).
+     * $base = the content the page had (the version it sent as "base"); when that version is not known,
+     * the current content is used (then everything that differs from the server counts as their change).
+     * Only entries with s in A are applied; entries others added meanwhile are kept.
+     */
+    public function teamYear(?string $base, ?string $current, object $new, array $allowed, string $mid, string $role): string
+    {
+        $cur = self::decode($current);
+        $inA = fn ($s) => is_string($s) && in_array($s, $allowed, true);
+
+        $out = [];
+        $n = 0;
+        foreach (self::objects($cur->entries ?? null) as $e) {
+            $out[is_string($e->id ?? null) ? '#'.$e->id : '~'.$n++] = $e;
+        }
+        $was = [];   // the page's base
+        foreach (self::objects(self::decode($base)->entries ?? null) as $e) {
+            if (is_string($e->id ?? null)) {
+                $was[$e->id] = $e;
+            }
+        }
+        $sent = [];
+        foreach (self::objects($new->entries ?? null) as $e) {
+            if (is_string($e->id ?? null)) {
+                $sent[$e->id] = true;
+            }
+        }
+
+        // Partners of each business (a manager adds entries for Karim or for one of them).
+        $partners = [];
+        if ($role === 'manager') {
+            foreach ($this->members() as $m) {
+                if ($m['role'] === 'partner') {
+                    foreach ($m['spaces'] as $s) {
+                        $partners[$s][] = $m['id'];
+                    }
+                }
+            }
+        }
+        $validFor = fn ($f, $s) => $f === 'owner' || (is_string($f) && in_array($f, $partners[$s] ?? [], true));
+
+        // Added or changed.
+        foreach (self::objects($new->entries ?? null) as $e) {
+            $id = $e->id ?? null;
+            if (! $inA($e->s ?? null) || ! is_string($id) || ! preg_match(self::ID_RE, $id)) {
+                continue;                                   // another business, Personal, or no valid id
+            }
+            $b = $was[$id] ?? null;
+            if ($b && self::same($e, $b)) {
+                continue;                                   // not changed by this writer
+            }
+            $now = $out['#'.$id] ?? null;
+            if ($now && ! $inA($now->s ?? null)) {
+                continue;                                   // lives in another business: never touched
+            }
+            $old = $now ?? $b;
+            if ($role === 'partner') {
+                if ($old && ($old->by ?? null) !== $mid) {
+                    continue;                               // only his own entries
+                }
+                $e = self::withBy($e, $mid);
+                unset($e->for);
+            } else {
+                $e = self::withBy($e, $old ? ($old->by ?? null) : $mid);
+                if (! $validFor($e->for ?? null, $e->s)) {
+                    if (! $old) {
+                        $e->for = 'owner';
+                    } elseif (isset($old->for)) {
+                        $e->for = $old->for;
+                    } else {
+                        unset($e->for);
+                    }
+                }
+            }
+            $out['#'.$id] = $e;
+        }
+
+        // Deleted: in the page's base, no longer sent.
+        foreach ($was as $id => $b) {
+            $now = $out['#'.$id] ?? null;
+            if (isset($sent[$id]) || ! $now || ! $inA($b->s ?? null) || ! $inA($now->s ?? null)) {
+                continue;
+            }
+            if ($role === 'partner' && ($now->by ?? null) !== $mid) {
+                continue;
+            }
+            unset($out['#'.$id]);
+        }
+
+        $cur->entries = array_values($out);
+
+        return json_encode($cur, DocumentStore::JSON_FLAGS);
+    }
+
+    /**
+     * Karim's save of wsg/y{YYYY} made from an older version ($base) than the server's: 3-way merge by
+     * entry id (merge_entries()). Entries others added meanwhile are kept; what Karim added, changed or
+     * deleted compared with $base is applied. Entries already on the server keep their "by".
+     */
+    public static function ownerMerge(?string $base, ?string $current, object $new): object
+    {
+        $cur = self::decode($current);
+        $out = [];
+        $n = 0;
+        foreach (self::objects($cur->entries ?? null) as $e) {
+            $out[is_string($e->id ?? null) ? '#'.$e->id : '~'.$n++] = $e;
+        }
+        $was = [];
+        foreach (self::objects(self::decode($base)->entries ?? null) as $e) {
+            if (is_string($e->id ?? null)) {
+                $was[$e->id] = $e;
+            }
+        }
+        $sent = [];
+        foreach (is_array($new->entries ?? null) ? $new->entries : [] as $e) {
+            if (! is_object($e) || ! is_string($e->id ?? null)) {
+                $out['~'.$n++] = $e;
+                continue;
+            }
+            $sent[$e->id] = true;
+            $b = $was[$e->id] ?? null;
+            if ($b && self::same($e, $b)) {
+                continue;
+            }
+            $old = $out['#'.$e->id] ?? $b;
+            $out['#'.$e->id] = $old ? self::withBy($e, $old->by ?? null) : $e;
+        }
+        foreach ($was as $id => $b) {
+            if (! isset($sent[$id])) {
+                unset($out['#'.$id]);
+            }
+        }
+        $cur->entries = array_values($out);
+
+        return $cur;
     }
 
     /**
@@ -242,6 +373,12 @@ class ManagerFilter
         $d = json_decode($json, false, 4096);
 
         return is_object($d) ? $d : new \stdClass;
+    }
+
+    /** Business ids: strings, not empty, not Personal, no doubles. */
+    private static function clean(array $ids): array
+    {
+        return array_values(array_unique(array_filter($ids, fn ($id) => is_string($id) && $id !== '' && $id !== 'personal' && strlen($id) <= 64)));
     }
 
     /** Only the objects of a list (anything else in it is ignored). */

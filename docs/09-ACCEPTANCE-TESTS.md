@@ -24,7 +24,7 @@ Karim signs off when all of these pass on the o2switch server.
 
 ## Portals
 16. Make a portal for a project → open the link in a private window: no login, only that project, files show.
-17. Same for a general vision board, a library item, a blueprint and a Drawing sheet.
+17. Same for a general vision board, a library item, a blueprint, a Drawing sheet and a Notebook page (note). On a vision board portal the visitor can zoom (+ / − / fit, Ctrl + scroll, pinch) and drag to move around; nothing is saved. The link shown in the Portal window starts with your own domain.
 18. Turn the portal off → "This portal is off". New link → old link stops working.
 19. Guess another token / another `wsg` path through `/api/portal/...` → nothing returned.
 

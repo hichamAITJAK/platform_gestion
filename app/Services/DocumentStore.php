@@ -17,6 +17,9 @@ class DocumentStore
     public const COLLECTION_RE = '/^ws[a-z]?$/';
     public const MAX_BYTES = 8 * 1024 * 1024;
 
+    /** Finances year documents: several people may save them, so each version's content is kept (the merge base). */
+    public const YEAR_RE = '/^wsg\/y\d{4}$/';
+
     /** How the server writes JSON text: the same as the browser's JSON.stringify for anything the app stores. */
     public const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_LINE_TERMINATORS | JSON_THROW_ON_ERROR;
 
@@ -41,6 +44,18 @@ class DocumentStore
             ->orderBy('path')->pluck('data', 'path')
             ->mapWithKeys(fn ($data, $path) => [substr($path, strpos($path, '/') + 1) => $data])
             ->all();
+    }
+
+    /**
+     * The content of an earlier version of a Finances year document (kept 30 days in document_versions).
+     *
+     * @return array{found: bool, data: ?string}
+     */
+    public function version(string $path, int $version): array
+    {
+        $row = DB::table('document_versions')->where('path', $path)->where('version', $version)->first(['data']);
+
+        return ['found' => (bool) $row, 'data' => $row?->data];
     }
 
     /**
@@ -87,10 +102,10 @@ class DocumentStore
 
     /**
      * Read, change and save one document while it is locked, so no other save can slip in between
-     * (used for the managers' merge, docs/04). $fn gets the current JSON text (null if none) and returns
-     * the new text. With $skipIfSame, nothing is written when the text does not change.
+     * (used for the Finances merges, docs/04). $fn gets the current JSON text (null if none) and its version
+     * (0 if none) and returns the new text. With $skipIfSame, nothing is written when the text does not change.
      *
-     * @param  callable(?string): ?string  $fn
+     * @param  callable(?string, int): ?string  $fn
      * @return array{version: int, data: ?string, previous: ?string, written: bool}
      */
     public function change(string $path, callable $fn, string $action, ?int $userId, ?string $ip, bool $skipIfSame = false): array
@@ -99,7 +114,7 @@ class DocumentStore
             try {
                 return DB::transaction(function () use ($path, $fn, $action, $userId, $ip, $skipIfSame) {
                     $row = DB::table('documents')->where('path', $path)->lockForUpdate()->first(['data', 'version']);
-                    $json = $fn($row?->data);
+                    $json = $fn($row?->data, $row ? (int) $row->version : 0);
                     if ($skipIfSame && $row && $json === $row->data) {
                         return ['version' => (int) $row->version, 'data' => $json, 'previous' => $row->data, 'written' => false];
                     }
@@ -125,6 +140,10 @@ class DocumentStore
                         'path' => $path, 'version' => $version, 'action' => $action, 'user_id' => $userId,
                         'bytes' => $bytes, 'previous' => $row?->data, 'ip_address' => $ip, 'created_at' => $now,
                     ]);
+
+                    if (preg_match(self::YEAR_RE, $path)) {
+                        DB::table('document_versions')->insert(['path' => $path, 'version' => $version, 'data' => $json, 'created_at' => $now]);
+                    }
 
                     return ['version' => $version, 'data' => $json, 'previous' => $row?->data, 'written' => true];
                 });

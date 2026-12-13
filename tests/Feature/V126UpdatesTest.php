@@ -13,7 +13,7 @@ use Tests\TestCase;
 
 /**
  * App v115–v126 on the server: note portals, vision board sheets, finance sharing per team member
- * (can add entries / partner view only), Karim setting a team password, and who added each entry ("by").
+ * (v128 rules: see V128RolesTest), Karim setting a team password, and who added each entry ("by").
  */
 class V126UpdatesTest extends TestCase
 {
@@ -141,65 +141,20 @@ class V126UpdatesTest extends TestCase
         $this->getJson('/api/docs/wsv/vb1-sNew')->assertOk()->assertJsonPath('data', null);
     }
 
-    // ---------- Finance sharing: can add entries / partner (view only) ----------
+    // ---------- Finance sharing (since v128: one set of businesses A, read and write) ----------
 
-    public function test_access_rows_and_ws_user_show_what_is_view_only(): void
+    public function test_access_rows_and_ws_user_have_no_view_only_list_any_more(): void
     {
+        // Omar's old v126 sharing (fs1 "can add", fs2 "view"): no role → a manager of both (v128).
         $omar = User::where('member_id', 'u1')->firstOrFail();
         $rows = DB::table('manager_finance_access')->where('user_id', $omar->id)->orderBy('space_id')->get(['space_id', 'can_edit'])
             ->map(fn ($r) => [$r->space_id, (int) $r->can_edit])->all();
-        $this->assertSame([['fs1', 1], ['fs2', 0]], $rows);
-        $this->assertSame(['id' => 'u1', 'mid' => 'u1', 'name' => 'Omar', 'role' => 'manager', 'ro' => ['fs2']], $omar->wsUser());
+        $this->assertSame([['fs1', 1], ['fs2', 1]], $rows);
+        $this->assertSame(['id' => 'u1', 'mid' => 'u1', 'name' => 'Omar', 'role' => 'manager'], $omar->wsUser());
         $page = $this->asOmar()->get('/')->assertOk()->getContent();
         $this->assertStringContainsString('&quot;mid&quot;:&quot;u1&quot;', $page);
-        $this->assertStringContainsString('&quot;ro&quot;:[&quot;fs2&quot;]', $page);
-    }
-
-    public function test_a_partner_reads_a_view_only_business_but_never_writes_there(): void
-    {
-        $this->asOmar();
-        $this->assertSame(['k1', 'k2'], array_column($this->getJson('/api/docs/wsg/y2026')->json('data.entries'), 'id'), 'reads A');
-
-        // A new entry for the view-only business is refused, and nothing is written.
-        $v = $this->getJson('/api/docs/wsg/y2026')->json('version');
-        $add = ['id' => 'm9', 'k' => 'in', 'a' => 1, 's' => 'fs2', 'd' => '2026-12-09'];
-        $this->putJson('/api/docs/wsg/y2026', ['data' => ['entries' => [...self::Y2026['entries'], $add]]])
-            ->assertStatus(403)->assertJson(['code' => 'view_only']);
-        $this->putJson('/api/docs/wsg/y2026', ['data' => ['entries' => [...self::Y2026['entries'], ['k' => 'in', 'a' => 1, 's' => 'fs2']]]])->assertStatus(403);
-        $this->assertSame($v, $this->getJson('/api/docs/wsg/y2026')->json('version'));
-
-        // Changing, moving or deleting a view-only entry changes nothing there (the server's copy stays).
-        $changed = ['a' => 1] + self::Y2026['entries'][1];
-        $moved = ['s' => 'fs1'] + self::Y2026['entries'][1];
-        $this->putJson('/api/docs/wsg/y2026', ['data' => ['entries' => [self::Y2026['entries'][0], $changed]]])->assertOk();
-        $this->putJson('/api/docs/wsg/y2026', ['data' => ['entries' => [self::Y2026['entries'][0], $moved]]])->assertOk();
-        $this->putJson('/api/docs/wsg/y2026', ['data' => ['entries' => [self::Y2026['entries'][0]]]])->assertOk();
-        $this->assertSame(self::Y2026['entries'], $this->entries());
-
-        // Projects of a view-only business cannot change either.
-        $main = $this->getJson('/api/docs/wsg/main')->json('data');
-        $main['spaces'][1]['projects'] = [];
-        $this->putJson('/api/docs/wsg/main', ['data' => $main])->assertOk()->assertJsonPath('data.spaces.1.projects.0.id', 'sp');
-    }
-
-    public function test_an_entry_karim_just_deleted_is_not_refused_when_an_old_page_sends_it_back(): void
-    {
-        $this->actingAs($this->owner);
-        $this->putJson('/api/docs/wsg/y2026', ['data' => ['entries' => [self::Y2026['entries'][0]]]])->assertOk();
-        $this->asOmar();
-        $mine = ['id' => 'm1', 'k' => 'out', 'a' => 5, 's' => 'fs1', 'd' => '2026-12-10'];
-        $this->putJson('/api/docs/wsg/y2026', ['data' => ['entries' => [...self::Y2026['entries'], $mine]]])->assertOk();
-        $this->assertSame(['k1', 'm1'], array_column($this->entries(), 'id'), 'his entry is saved, the deleted one stays deleted');
-    }
-
-    public function test_a_partner_with_only_view_only_businesses_cannot_write_at_all(): void
-    {
-        $this->actingAs($this->owner);
-        $this->putJson('/api/docs/ws/meta', ['data' => $this->meta([['fin' => ['all' => false, 'spaces' => [], 'view' => ['fs1', 'fs2']]] + self::OMAR])])->assertOk();
-        $this->asOmar();
-        $this->getJson('/api/docs/wsg/main')->assertOk()->assertJsonCount(2, 'data.spaces');
-        $this->putJson('/api/docs/wsg/y2026', ['data' => self::Y2026])->assertStatus(403)->assertJson(['code' => 'view_only']);
-        $this->putJson('/api/docs/wsg/main', ['data' => ['spaces' => []]])->assertStatus(403);
+        $this->assertStringNotContainsString('&quot;ro&quot;', $page);
+        $this->assertSame(['k1', 'k2'], array_column($this->getJson('/api/docs/wsg/y2026')->json('data.entries'), 'id'));
     }
 
     // ---------- Who added an entry ("by") ----------
@@ -256,13 +211,14 @@ class V126UpdatesTest extends TestCase
         $this->postJson('/api/team/password', $body)->assertStatus(401);
 
         $this->actingAs($this->owner);
-        $this->postJson('/api/team/password', ['password' => 'short12'] + $body)->assertStatus(422)->assertJson(['code' => 'invalid']);
-        $this->postJson('/api/team/password', ['email' => 'karim@example.test'] + $body)->assertStatus(422);
-        $this->postJson('/api/team/password', ['email' => 'omar@example.test'] + $body)->assertStatus(422);
+        $this->postJson('/api/team/password', ['password' => 'short12'] + $body)->assertStatus(422)->assertJson(['code' => 'weak_password']);
+        $this->postJson('/api/team/password', ['email' => 'karim@example.test'] + $body)->assertStatus(422)->assertJson(['code' => 'bad_user']);
+        $this->postJson('/api/team/password', ['email' => 'omar@example.test'] + $body)->assertStatus(422)->assertJson(['code' => 'bad_user']);
         $this->postJson('/api/team/password', $body)->assertOk()->assertJson(['ok' => true]);
 
         $sara = User::where('member_id', 'u7')->firstOrFail();
-        $this->assertSame(['sara@example.test', 'manager', true], [$sara->email, $sara->role, $sara->active]);
+        // Not on the Team page yet: a partner (the smaller rights) until the page is saved.
+        $this->assertSame(['sara@example.test', 'partner', true], [$sara->email, $sara->role, $sara->active]);
         $this->assertTrue(Hash::check('sara-pass-123', $sara->password));
         $this->assertSame(0, DB::table('documents')->where('data', 'like', '%sara-pass-123%')->count(), 'never in a document');
 
@@ -270,6 +226,7 @@ class V126UpdatesTest extends TestCase
         $sara2 = ['id' => 'u7', 'name' => 'Sara', 'email' => 'sara@example.test', 'fin' => ['all' => false, 'spaces' => ['fs1']]];
         $this->putJson('/api/docs/ws/meta', ['data' => $this->meta([self::OMAR, $sara2])])->assertOk();
         $this->assertSame(1, User::where('email', 'sara@example.test')->count());
+        $this->assertSame('manager', $sara->fresh()->role, 'the Team page makes her a manager (fin.spaces, no role)');
         Mail::assertNotSent(ManagerInvite::class, fn ($m) => $m->hasTo('sara@example.test'));
 
         auth()->logout();

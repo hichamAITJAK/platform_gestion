@@ -12,14 +12,16 @@ use Illuminate\Http\Response;
 
 /**
  * /api/docs — the app's documents (docs/03). Same answers as reference-server/mock_server.py.
- * Karim (owner) reads and writes every document as it is. A manager (team leader) gets only
+ * Karim (owner) reads and writes every document as it is. A team user (Manager or Partner) gets only
  * Finances: reads are filtered and writes are merged on the server (ManagerFilter, docs/04).
+ * Finances year documents (wsg/y{YYYY}) are merged by entry id when the page saved from an older
+ * version ("base"), so two people adding entries at the same time both keep them.
  */
 class DocumentController extends Controller
 {
     public function __construct(private DocumentStore $store, private ManagerFilter $filter) {}
 
-    /** The Finances businesses of a signed-in manager (set by ActiveAccount), or null for Karim. */
+    /** The Finances businesses (A) of a signed-in team user (set by ActiveAccount), or null for Karim. */
     private function allowed(Request $request): ?array
     {
         return $request->user()->isOwner() ? null : (array) $request->attributes->get('ws.allowed', []);
@@ -42,7 +44,7 @@ class DocumentController extends Controller
         return self::doc($path, $this->visible($this->allowed($request), $path, $doc['data']), $doc['version']);
     }
 
-    /** PUT /api/docs/{path}  body {"data": <json>} → {"path","data","version"} */
+    /** PUT /api/docs/{path}  body {"data": <json>, "base": <version the page had, or null>} → {"path","data","version"} */
     public function update(Request $request, string $path): Response|JsonResponse
     {
         if (! DocumentStore::validPath($path)) {
@@ -63,15 +65,15 @@ class DocumentController extends Controller
         if (! $body instanceof \stdClass || ! property_exists($body, 'data')) {
             return self::error(400, 'bad_json', 'The body must be {"data": …}.');
         }
+        $base = is_int($body->base ?? null) && $body->base >= 0 ? $body->base : null;
 
         $allowed = $this->allowed($request);
         if ($allowed !== null) {
-            return $this->managerUpdate($request, $path, $body->data, $allowed);
+            return $this->teamUpdate($request, $path, $body->data, $allowed, $base);
         }
 
         if (ManagerFilter::year($path) !== null && $body->data instanceof \stdClass) {
-            // Finances entries: an entry already on the server keeps its "by" (who added it), docs/04.
-            return $this->ownerYearUpdate($request, $path, $body->data);
+            return $this->ownerYearUpdate($request, $path, $body->data, $base);
         }
 
         $json = $body->data === null ? null : json_encode($body->data, DocumentStore::JSON_FLAGS);
@@ -87,12 +89,18 @@ class DocumentController extends Controller
         return self::doc($path, $json, $version);
     }
 
-    /** Karim's save of wsg/y{YYYY}: as sent, except that entries already on the server keep their "by". */
-    private function ownerYearUpdate(Request $request, string $path, \stdClass $data): Response|JsonResponse
+    /**
+     * Karim's save of wsg/y{YYYY} (docs/04 "Several people writing"): saved from the current version
+     * (or an unknown one) → as sent; saved from an older version → 3-way merge by entry id, so entries a
+     * team user added meanwhile stay. Either way, entries already on the server keep their "by".
+     */
+    private function ownerYearUpdate(Request $request, string $path, \stdClass $data, ?int $base): Response|JsonResponse
     {
         $tooBig = false;
-        $res = $this->store->change($path, function (?string $current) use ($data, &$tooBig) {
-            $json = json_encode(ManagerFilter::keepAuthors($current, $data), DocumentStore::JSON_FLAGS);
+        $res = $this->store->change($path, function (?string $current, int $version) use ($path, $data, $base, &$tooBig) {
+            $known = $base !== null && $base !== $version && $current !== null ? $this->store->version($path, $base) : ['found' => false];
+            $merged = $known['found'] ? ManagerFilter::ownerMerge($known['data'], $current, $data) : ManagerFilter::keepAuthors($current, $data);
+            $json = json_encode($merged, DocumentStore::JSON_FLAGS);
             if (strlen($json) > DocumentStore::MAX_BYTES) {
                 $tooBig = true;
 
@@ -109,35 +117,32 @@ class DocumentController extends Controller
     }
 
     /**
-     * A manager's save (docs/04): only wsg/main and wsg/y{YYYY}, merged into the server's document so
-     * only their "can add entries" businesses (W) change. A new entry for a view-only business → 403.
-     * Answers with the merged document, filtered to what they may read (A).
+     * A team user's save (docs/04): only wsg/main and wsg/y{YYYY}, merged into the server's document by
+     * the rules of their role (ManagerFilter). Answers with the merged document, filtered to A.
      */
-    private function managerUpdate(Request $request, string $path, mixed $data, array $allowed): Response|JsonResponse
+    private function teamUpdate(Request $request, string $path, mixed $data, array $allowed, ?int $base): Response|JsonResponse
     {
-        $writable = (array) $request->attributes->get('ws.writable', []);
-        $readOnly = (array) $request->attributes->get('ws.readonly', []);
         if (! ManagerFilter::writable($path) || ! $allowed) {
-            return self::error(403, 'forbidden', 'Managers only change Finances.');
-        }
-        if (! $writable) {
-            return self::viewOnly();
+            return self::error(403, 'forbidden', 'Team users only change Finances.');
         }
         $data ??= new \stdClass;
         if (! $data instanceof \stdClass) {
             return self::error(400, 'bad_json', 'The data must be an object.');
         }
-        $userId = $request->user()->id;
-        $by = (string) $request->user()->member_id;
+        $user = $request->user();
+        $role = $user->role === 'partner' ? 'partner' : 'manager';
+        $mid = (string) $user->member_id;
+        $year = ManagerFilter::year($path);
 
-        $tooBig = $refused = false;
-        $res = $this->store->change($path, function (?string $current) use ($path, $data, $writable, $readOnly, $by, &$tooBig, &$refused) {
-            if ($this->filter->refused($path, $current, $data, $readOnly)) {
-                $refused = true;
-
-                return $current;
+        $tooBig = false;
+        $res = $this->store->change($path, function (?string $current, int $version) use ($path, $data, $allowed, $role, $mid, $base, $year, &$tooBig) {
+            if ($year === null) {
+                $merged = $this->filter->teamMain($current, $data, $allowed, $role);
+            } else {
+                // The page's base: the version it sent, if still known; otherwise the server's current content.
+                $known = $base !== null && $base !== $version ? $this->store->version($path, $base) : ['found' => false];
+                $merged = $this->filter->teamYear($known['found'] ? $known['data'] : $current, $current, $data, $allowed, $mid, $role);
             }
-            $merged = $this->filter->merge($path, $current, $data, $writable, $by);
             if (strlen($merged) > DocumentStore::MAX_BYTES) {
                 $tooBig = true;
 
@@ -145,16 +150,12 @@ class DocumentController extends Controller
             }
 
             return $merged;
-        }, 'merge', $userId, $request->ip(), true);
-        if ($refused) {
-            return self::viewOnly();
-        }
+        }, 'merge', $user->id, $request->ip(), true);
         if ($tooBig) {
             return self::tooLarge();
         }
 
         // A new year: add it to wsg/main.years so Karim's page finds the new document.
-        $year = ManagerFilter::year($path);
         if ($year !== null && $res['written'] && $res['previous'] === null) {
             $this->store->change('wsg/main', function (?string $main) use ($year) {
                 if ($main === null) {
@@ -170,7 +171,7 @@ class DocumentController extends Controller
                 $m->years = $years;
 
                 return json_encode($m, DocumentStore::JSON_FLAGS);
-            }, 'merge', $userId, $request->ip(), true);
+            }, 'merge', $user->id, $request->ip(), true);
         }
 
         return self::doc($path, $this->filter->view($path, $res['data'], $allowed), $res['version']);
@@ -201,7 +202,7 @@ class DocumentController extends Controller
             return self::badPath();
         }
         if ($this->allowed($request) !== null) {
-            return self::error(403, 'forbidden', 'Managers only change Finances.');
+            return self::error(403, 'forbidden', 'Team users only change Finances.');
         }
         $version = $this->store->write($path, null, 'delete', $request->user()->id, $request->ip());
         if ($path === 'ws/meta') {
@@ -216,7 +217,7 @@ class DocumentController extends Controller
     {
         $c = (string) $request->query('collection', '');
         $allowed = $this->allowed($request);
-        // A manager lists only the documents they may read (ws/meta, wsg/*), filtered.
+        // A team user lists only the documents they may read (ws/meta, wsg/*), filtered.
         $docs = preg_match(DocumentStore::COLLECTION_RE, $c) && ($allowed === null || in_array($c, ['ws', 'wsg'], true))
             ? $this->store->collection($c) : [];
 
@@ -272,11 +273,6 @@ class DocumentController extends Controller
     public static function error(int $status, string $code, string $message): JsonResponse
     {
         return response()->json(['code' => $code, 'message' => $message], $status);
-    }
-
-    public static function viewOnly(): JsonResponse
-    {
-        return self::error(403, 'view_only', 'You can only look at this business, not add to it.');
     }
 
     public static function badPath(): JsonResponse

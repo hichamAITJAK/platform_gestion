@@ -18,7 +18,7 @@ Browser ── index.html + claude-shim.js
    │  POST /api/docs/poll                 (live updates, every 4 s)
    │  POST/GET/DELETE /api/assets, GET /_blob/{id}   (files)
    ▼
-Laravel 11 (PHP 8.2+) ── MySQL 8 (documents, users, assets, portals, audit)
+Laravel 13 (PHP 8.3+) ── MySQL 8 (documents, users, assets, portals, audit)
    │                    └─ storage/app/assets (files on disk)
    └─ scheduler: daily reminders e-mail, nightly backup
 ```

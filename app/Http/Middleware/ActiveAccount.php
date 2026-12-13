@@ -10,9 +10,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * On every signed-in request: an account that was switched off (a team leader removed from the
- * Team page) is signed out at once. For a manager, the Finances businesses they may see now are
- * worked out again (docs/04: Karim can change them any time) and kept in the request:
- * 'ws.allowed' = A (may read), 'ws.writable' = W (can add entries), 'ws.readonly' = A minus W (partner).
+ * Team page) is signed out at once. For a team user (Manager or Partner), the Finances businesses
+ * they have now are worked out again (docs/04: Karim can change them any time) and kept in the
+ * request as 'ws.allowed' = A (read and write).
  */
 class ActiveAccount
 {
@@ -31,10 +31,7 @@ class ActiveAccount
                 : redirect('/login');
         }
         if ($user && ! $user->isOwner()) {
-            $access = $this->filter->access($user);
-            $request->attributes->set('ws.allowed', $access['read']);
-            $request->attributes->set('ws.writable', $access['write']);
-            $request->attributes->set('ws.readonly', $access['ro']);
+            $request->attributes->set('ws.allowed', $this->filter->allowed($user));
         }
 
         return $next($request);

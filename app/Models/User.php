@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Services\ManagerFilter;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -33,10 +32,16 @@ class User extends Authenticatable
         return $this->role === 'owner';
     }
 
+    /** A team user: Manager or Partner (app v128). */
+    public function isTeam(): bool
+    {
+        return in_array($this->role, ['manager', 'partner'], true);
+    }
+
     /**
-     * What the page gets in <meta name="ws-user"> and GET /api/me. For a manager: id and mid are their
+     * What the page gets in <meta name="ws-user"> and GET /api/me. For a team user: id and mid are their
      * Team page member id (ws/meta.team.members[].id, also the "by" on the Finances entries they add),
-     * ro = the Finances businesses shared with them as "Partner · view only".
+     * role = "manager" or "partner".
      */
     public function wsUser(): array
     {
@@ -45,7 +50,6 @@ class User extends Authenticatable
         }
         $mid = (string) $this->member_id;
 
-        return ['id' => $mid, 'mid' => $mid, 'name' => $this->name, 'role' => $this->role,
-            'ro' => app(ManagerFilter::class)->access($this)['ro']];
+        return ['id' => $mid, 'mid' => $mid, 'name' => $this->name, 'role' => $this->role === 'partner' ? 'partner' : 'manager'];
     }
 }

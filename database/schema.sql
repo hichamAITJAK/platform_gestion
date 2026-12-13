@@ -6,7 +6,7 @@ CREATE TABLE users (
   name          VARCHAR(120)  NOT NULL,
   email         VARCHAR(190)  NOT NULL UNIQUE,
   password      VARCHAR(255)  NULL,                 -- NULL until the invite is accepted
-  role          ENUM('owner','manager') NOT NULL DEFAULT 'manager',
+  role          ENUM('owner','manager','partner') NOT NULL DEFAULT 'manager',   -- team users: Manager or Partner (v128)
   member_id     VARCHAR(64)   NULL UNIQUE,          -- ws/meta.team.members[].id (managers)
   active        TINYINT(1)    NOT NULL DEFAULT 1,
   two_factor_secret TEXT      NULL,
@@ -63,6 +63,16 @@ CREATE TABLE document_audit (
   INDEX (path, created_at), INDEX (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
+-- Content of every saved version of a Finances year doc (wsg/y{YYYY}), 30 days: the "base" of the 3-way merge (docs/04)
+CREATE TABLE document_versions (
+  path       VARCHAR(80)  NOT NULL,
+  version    BIGINT UNSIGNED NOT NULL,
+  data       LONGTEXT     NULL,
+  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (path, version),
+  INDEX (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 -- Uploaded files (images, PDFs, voice notes, videos). File on disk: storage/app/assets/{aa}/{id}
 CREATE TABLE assets (
   id          VARCHAR(64)  COLLATE utf8mb4_bin PRIMARY KEY,  -- same id the documents use as "aid" (case-sensitive)
@@ -92,7 +102,7 @@ CREATE TABLE manager_finance_access (
   user_id     BIGINT UNSIGNED NOT NULL,
   all_spaces  TINYINT(1)   NOT NULL DEFAULT 0,
   space_id    VARCHAR(64)  NOT NULL DEFAULT '',       -- wsg/main.spaces[].id ('' when all_spaces=1)
-  can_edit    TINYINT(1)   NOT NULL DEFAULT 1,       -- 1 = can add entries, 0 = partner (view only)
+  can_edit    TINYINT(1)   NOT NULL DEFAULT 1,       -- not used since v128 (always 1): the role decides what a team user may change
   PRIMARY KEY (user_id, space_id),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

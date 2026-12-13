@@ -32,6 +32,7 @@
   /* ---------- db: documents addressed by "collection/id" (e.g. "ws/meta", "wst/main", "wsp/abc123") ---------- */
   // The app subscribes with onSnapshot. Here one batch request polls every open document (4 s, 15 s when the tab is hidden).
   const subs = new Map(); // path -> { ver, data, cbs:Set }
+  const vers = new Map(); // path -> the version whose content this page holds (also for documents it writes without watching)
   let timer = null;
   const snap = d => ({ exists: d != null, data: () => copy(d) ?? undefined, metadata: { hasPendingWrites: false, fromCache: false } });
   const fire = (path, s) => s.cbs.forEach(cb => { try { cb(snap(s.data)); } catch (e) { console.error(e); } });
@@ -60,14 +61,17 @@
         },
         async set(obj) {
           if (PT) throw fail("read_only");
-          const r = await req("PUT", API + "/docs/" + enc(path), { data: obj });
+          const s0 = subs.get(path), b0 = s0 && s0.ver != null ? s0.ver : vers.has(path) ? vers.get(path) : null;
+          const r = await req("PUT", API + "/docs/" + enc(path), { data: obj, base: b0 }); // base = the version this page last had: the server merges Finances entries written by others meanwhile (docs/04)s Finances entries)
           const s = subs.get(path);
-          if (s) { s.ver = r.version; const changed = JSON.stringify(r.data) !== JSON.stringify(obj); s.data = r.data; if (changed) fire(path, s); } // server may merge (managers)
+          const changed = JSON.stringify(r.data) !== JSON.stringify(obj);
+          if (s) { s.ver = r.version; vers.set(path, r.version); s.data = r.data; if (changed) fire(path, s); } // the page gets the merged document
+          else if (!changed) vers.set(path, r.version); // not watched: if the server merged, keep the old base so the next save still merges correctly
         },
         async delete() {
           if (PT) throw fail("read_only");
           const r = await req("DELETE", API + "/docs/" + enc(path));
-          const s = subs.get(path); if (s) { s.data = null; s.ver = r && r.version; }
+          const s = subs.get(path); if (r) vers.set(path, r.version); if (s) { s.data = null; s.ver = r && r.version; }
         }
       };
     },

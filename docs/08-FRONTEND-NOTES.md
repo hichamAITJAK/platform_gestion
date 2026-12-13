@@ -1,6 +1,6 @@
 # 08 — Front-end notes
 
-`frontend/index.html` is the finished app (v113). **Don't rewrite it.** It talks only to `window.claude.use("db" | "assets" | "downloads")`, which `claude-shim.js` provides on the server. Small changes only, and keep them in one place (search `/* SERVER */` if you add any).
+`frontend/index.html` is the finished app (v126). **Don't rewrite it.** It talks only to `window.claude.use("db" | "assets" | "downloads")`, which `claude-shim.js` provides on the server. Small changes only, and keep them in one place (search `/* SERVER */` if you add any).
 
 ## Already built in for the server (since v109)
 - **Who is signed in:** reads `<meta name="ws-user" content='{"id":…,"name":"…","role":"owner|manager"}'>`. No meta = owner (that's how it runs on Claude).
@@ -33,3 +33,12 @@ python3 mock_server.py --port 8081 --store store.json --manager fs1,fs2   # mana
 # portal: http://localhost:8080/portal/<token from ws/meta.portals>
 ```
 Use the mock as the **reference** for what each endpoint returns.
+
+
+## Favicon (v126)
+`index.html` carries its own favicon (inline SVG). For the Blade pages (login, set / reset password) and browsers that ask for `/favicon.ico`, copy `frontend/favicon/*` into `public/`: `favicon.svg`, `favicon.ico` (16/32/48), `apple-touch-icon.png` (180), `favicon-32.png`, and add to the Blade layout `<head>`:
+```html
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+```

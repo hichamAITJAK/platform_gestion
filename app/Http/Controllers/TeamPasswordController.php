@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\DocumentStore;
+use App\Services\ManagerFilter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +19,9 @@ use Illuminate\Support\Str;
  *
  * The Team page saves ws/meta a moment later, so the account may not exist yet: it is created here
  * and TeamSync finds it by member id. Finances access still comes only from ws/meta (no access = no sign-in).
+ * The role (Manager or Partner) also comes from ws/meta: until the Team page is saved, a new account is a
+ * partner (the smaller rights), and TeamSync sets the right role on the next save of ws/meta.
+ * Errors (docs/03): short password → 422 weak_password; bad or taken e-mail → 422 bad_user.
  */
 class TeamPasswordController extends Controller
 {
@@ -32,7 +37,9 @@ class TeamPasswordController extends Controller
             'email.email' => 'That e-mail doesn\'t look right.',
         ]);
         if ($v->fails()) {
-            return DocumentController::error(422, 'invalid', $v->errors()->first());
+            return $v->errors()->has('password')
+                ? DocumentController::error(422, 'weak_password', 'The password needs at least 8 characters')
+                : DocumentController::error(422, 'bad_user', $v->errors()->first());
         }
 
         $memberId = $request->string('member_id')->toString();
@@ -41,22 +48,23 @@ class TeamPasswordController extends Controller
 
         // This member's account. An account found by e-mail is used only if it is switched off
         // (someone removed from the Team page and added again); never another member's active login.
-        $user = User::where('role', 'manager')->where('member_id', $memberId)->first();
+        $user = User::whereIn('role', ['manager', 'partner'])->where('member_id', $memberId)->first();
         $byEmail = User::where('email', $email)->first();
         if ($byEmail && $byEmail->isOwner()) {
-            return DocumentController::error(422, 'invalid', 'This e-mail is your own sign-in.');
+            return DocumentController::error(422, 'bad_user', 'This e-mail is your own sign-in.');
         }
         if ($byEmail && (! $user || $byEmail->id !== $user->id)) {
             if ($user || $byEmail->active) {
-                return DocumentController::error(422, 'invalid', 'Another account already uses this e-mail.');
+                return DocumentController::error(422, 'bad_user', 'Another account already uses this e-mail.');
             }
             $user = $byEmail;
         }
 
-        DB::transaction(function () use (&$user, $memberId, $email, $name, $request) {
-            $user ??= new User(['role' => 'manager', 'active' => true]);
+        $role = $this->roleOnTeamPage($memberId);
+        DB::transaction(function () use (&$user, $memberId, $email, $name, $role, $request) {
+            $user ??= new User(['role' => $role, 'active' => true]);
             $user->forceFill([
-                'name' => $name, 'email' => $email, 'member_id' => $memberId, 'role' => 'manager',
+                'name' => $name, 'email' => $email, 'member_id' => $memberId, 'role' => $role,
                 'password' => Hash::make($request->string('password')->toString()),
                 'remember_token' => Str::random(60),
             ])->save();
@@ -66,5 +74,18 @@ class TeamPasswordController extends Controller
         });
 
         return response()->json(['ok' => true]);
+    }
+
+    /** "manager" or "partner" as the Team page says (ws/meta); "partner" if the member is not saved there yet. */
+    private function roleOnTeamPage(string $memberId): string
+    {
+        $meta = ManagerFilter::decode(app(DocumentStore::class)->get('ws/meta')['data']);
+        foreach (is_array($meta->team->members ?? null) ? $meta->team->members : [] as $m) {
+            if (is_object($m) && ($m->id ?? null) === $memberId) {
+                return ManagerFilter::memberRole($m);
+            }
+        }
+
+        return 'partner';
     }
 }

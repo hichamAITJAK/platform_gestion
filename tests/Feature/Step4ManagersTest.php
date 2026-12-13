@@ -154,7 +154,7 @@ class Step4ManagersTest extends TestCase
         $this->post('/login', ['email' => 'omar@example.test', 'password' => 'a-good-password-1'])->assertRedirect('/');
         $this->assertAuthenticatedAs($this->omar());
         $page = $this->get('/')->assertOk()->getContent();
-        $this->assertStringContainsString('<meta name="ws-user" content="{&quot;id&quot;:&quot;u1&quot;,&quot;mid&quot;:&quot;u1&quot;,&quot;name&quot;:&quot;Omar&quot;,&quot;role&quot;:&quot;manager&quot;,&quot;ro&quot;:[]}">', $page);
+        $this->assertStringContainsString('<meta name="ws-user" content="{&quot;id&quot;:&quot;u1&quot;,&quot;mid&quot;:&quot;u1&quot;,&quot;name&quot;:&quot;Omar&quot;,&quot;role&quot;:&quot;manager&quot;}">', $page);
     }
 
     public function test_invite_link_does_not_work_for_another_account_or_after_7_days(): void
@@ -191,6 +191,8 @@ class Step4ManagersTest extends TestCase
 
         $this->assertSame([
             'rate' => 10.5, 'years' => [2026], 'spaces' => [self::MAIN['spaces'][0]], 'debts' => [], 'cats' => [],
+            // v128: the team members who share his businesses (Sara has all of them), built on each read
+            'people' => [['id' => 'u1', 'name' => 'Omar', 'role' => 'manager', 'spaces' => ['fs1']], ['id' => 'u2', 'name' => 'Sara', 'role' => 'manager', 'spaces' => ['fs1']]],
         ], $this->getJson('/api/docs/wsg/main')->json('data'));
         $this->assertSame(['entries' => [self::Y2026['entries'][0]]], $this->getJson('/api/docs/wsg/y2026')->json('data'));
 

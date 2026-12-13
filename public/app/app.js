@@ -96,7 +96,7 @@ const kicon=(pg,s=13)=>{const k=kindOf(pg);return `<span class="ki" style="backg
 const S={mode:"local",db:null,meta:null,ready:false,timer:null,last:"",inflight:false,queued:false};
 /* v109, for the server version: ME = the signed-in user from <meta name="ws-user" content='{"id":…,"name":…,"role":"owner"|"manager"}'>.
    A manager only sees Finances (the businesses given to him). PORTALV = a visitor of a public portal link (read-only). */
-const ME=(()=>{try{const m=document.querySelector('meta[name="ws-user"]');return m?JSON.parse(m.content):{role:"owner"};}catch(e){return{role:"owner"};}})(),MGR=ME.role==="manager",PORTALV=document.documentElement.dataset.portal==="1",ONSRV=!!document.querySelector('meta[name="ws-user"]')||PORTALV; /* ONSRV = running on Karim's own server */
+const ME=(()=>{try{const m=document.querySelector('meta[name="ws-user"]');return m?JSON.parse(m.content):{role:"owner"};}catch(e){return{role:"owner"};}})(),PTNR=ME.role==="partner",MGR=ME.role==="manager"||PTNR,PORTALV=document.documentElement.dataset.portal==="1",ONSRV=!!document.querySelector('meta[name="ws-user"]')||PORTALV; /* ONSRV = running on Karim's own server */
 const MPATH="ws/meta", LS="kw3:";
 const blank=()=>({v:3,cats:[],biz:[],projects:[],trash:[],created:Date.now()});
 function lsGet(k){try{const v=localStorage.getItem(LS+k);return v?JSON.parse(v):null}catch(e){return null}}
@@ -972,8 +972,8 @@ function fnMode(m){if(m==="custom"){if(!FNV.from){const[a,b]=fnRange();FNV.from=
 /* what is on screen: everything, one business, one project, or the personal charges */
 function fnScope(){const r=parse(),D=fnNow();if(r.b==="personal")return{t:"personal"};if(r.b==="debt")return{t:"debt"};if(r.b==="businesses")return{t:"bizall"};if(r.b==="compare")return{t:"compare"};if(r.b==="c"){if(r.c==="none")return{t:"none"};const c=fnCats().find(x=>x.id===r.c);return c?{t:"cat",c}:{t:"all"};}const s=r.b&&D.spaces.find(x=>x.id===r.b);if(!s)return{t:"all"};const pr=r.c&&s.projects.find(x=>x.id===r.c);return pr?{t:"project",s,p:pr}:{t:"space",s};}
 function fnPut(e,old){const y=+e.d.slice(0,4),D=fnNow();
-  if(old){const oy=+old.d.slice(0,4);if(oy!==y){const L=fnYr(oy).entries,k=L.indexOf(old);if(k>=0)L.splice(k,1);saveDoc(FNY(oy));fnYr(y).entries.push(old);}Object.keys(old).forEach(k=>{if(!(k in e)&&k!=="id"&&k!=="t"&&k!=="sample"&&k!=="by")delete old[k];});Object.assign(old,e);}
-  else{if(MGR&&ME.mid&&!e.by)e.by=ME.mid;fnYr(y).entries.push(e);}
+  if(old){const oy=+old.d.slice(0,4);if(oy!==y){const L=fnYr(oy).entries,k=L.indexOf(old);if(k>=0)L.splice(k,1);saveDoc(FNY(oy));fnYr(y).entries.push(old);}Object.keys(old).forEach(k=>{if(!(k in e)&&k!=="id"&&k!=="t"&&k!=="sample"&&k!=="by"&&k!=="for")delete old[k];});Object.assign(old,e);}
+  else{if(MGR&&ME.mid&&!e.by)e.by=ME.mid;if(!FNMG)delete e.for;fnYr(y).entries.push(e);}
   if(!D.years.includes(y)){D.years.push(y);D.years.sort();fnSave();}saveDoc(FNY(y));}
 function fnDel(e){const y=+e.d.slice(0,4),L=fnYr(y).entries,k=L.indexOf(e);if(k<0)return;L.splice(k,1);saveDoc(FNY(y));renderPage();
   toast((e.k==="in"?"Income":"Charge")+" deleted",{label:"Undo",run:()=>{const M2=fnYr(y).entries;M2.splice(Math.min(k,M2.length),0,e);saveDoc(FNY(y));renderPage();}});}
@@ -986,7 +986,8 @@ function fnEntryDlg(e,pre={}){
       <label class="field" data-usd><span>Dollar rate: 1 $ in dirhams</span><input class="in" name="r" inputmode="decimal" autocomplete="off" value="${esc(String(v.r>0?v.r:D.rate))}"><small id="fnconv"></small></label>
       <div class="frow"><label class="field"><span>Date</span><input class="in" type="date" name="d" value="${esc(v.d)}"></label>
         <label class="field"><span>Business</span><select class="in" name="s">${fnSpaceOpts(v.s)}${MGR?"":`<option value="personal"${v.s==="personal"?" selected":""}>Personal expenses</option>`}</select></label></div>
-      <label class="field" data-prj><span>Project</span><select class="in" name="p"></select></label>
+      <label class="field" data-prj><span>Project</span><select class="in" name="p"></select></label>${FNMG?`
+      <label class="field" data-for><span>For</span><select class="in" name="fo"></select><small>Who this entry belongs to: ${esc(OWNER)} or a partner of this business.</small></label>`:""}
       <label class="field"><span>What is it</span><input class="in" name="l" maxlength="80" list="fnlabels" autocomplete="off" value="${esc(v.l||"")}"><datalist id="fnlabels"></datalist></label>
       <label class="field"><span>Note</span><input class="in" name="n" maxlength="200" autocomplete="off" placeholder="Optional" value="${esc(v.n||"")}"></label>
       ${isNew?`<div class="clist"><label class="crow"><input type="checkbox" name="keep"${FNKEEP?" checked":""}><span>Keep this window open to add another</span></label></div>`:`<button type="button" class="btn g sm" data-del style="align-self:flex-start;color:var(--danger)">${ic("trash",14)}Delete</button>`}`,
@@ -995,15 +996,18 @@ function fnEntryDlg(e,pre={}){
       if(c==="USD"&&!(r>0)){$("[name=r]",s).focus();toast("Write the dollar rate");return false;}
       if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){$("[name=d]",s).focus();toast("Choose the date");return false;}
       const nv={k:sp==="personal"?"out":k,a,c,d,s:sp,p:sp==="personal"?null:($("[name=p]",s).value||null),l:$("[name=l]",s).value.trim()};const n=$("[name=n]",s).value.trim();if(n)nv.n=n;if(c==="USD")nv.r=r;
+      if(FNMG){const fo=$("[name=fo]",s);if(fo&&(isNew||e.for||fo.value!==fnByKey(e)))nv.for=fo.value||"owner";}
       if(isNew)fnPut({id:uid(),...nv,t:Date.now()});else fnPut(nv,e);
       const keep=isNew&&$("[name=keep]",s).checked;FNKEEP=!!keep;renderPage();toast(isNew?(nv.k==="in"?"Income added":"Charge added"):"Saved");
       if(keep){$("[name=a]",s).value="";$("[name=l]",s).value="";$("[name=n]",s).value="";lab();conv();$("[name=a]",s).focus();return false;}}});
   const setK=()=>{const per=$("[name=s]",dl).value==="personal";if(per)k="out";$$("[data-seg] button",dl).forEach(b=>{b.classList.toggle("on",b.dataset.v===k);b.disabled=per&&b.dataset.v==="in";});$("[name=l]",dl).placeholder=k==="in"?"e.g. Sales of the day":"e.g. usdt, payment of Maria, subscription";lab();};
   const lab=()=>{$("#fnlabels",dl).innerHTML=[...new Set(fnAll().filter(x=>x.k===k&&x.l).map(x=>x.l))].slice(-150).map(x=>`<option value="${esc(x)}">`).join("");};
+  const forO=()=>{const f=$("[data-for]",dl);if(!f)return;const sel=$("[name=fo]",dl),was=sel.value||fnByKey(v),L=fnPartnersOf($("[name=s]",dl).value);
+    sel.innerHTML=`<option value="owner">${esc(OWNER)}</option>`+L.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · partner</option>`).join("");sel.value=L.some(x=>x.id===was)?was:"owner";f.style.display=L.length?"":"none";};
   const prj=first=>{const sp=$("[name=s]",dl).value,s=D.spaces.find(x=>x.id===sp),box=$("[data-prj]",dl);box.style.display=s?"":"none";if(s)$("[name=p]",dl).innerHTML=`<option value="">No project (the whole business)</option>`+s.projects.map(x=>`<option value="${x.id}"${first&&v.p===x.id?" selected":""}>${esc(x.name)}</option>`).join("");};
   const conv=()=>{const usd=$("[name=c]",dl).value==="USD",a=fnAmt($("[name=a]",dl).value),r=fnAmt($("[name=r]",dl).value);$("[data-usd]",dl).style.display=usd?"":"none";$("#fnconv",dl).textContent=usd&&a>0&&r>0?"$"+fnN(a)+" = "+fnM(a*r):"Counted in dirhams with this rate. You can change it for this entry.";};
-  $$("[data-seg] button",dl).forEach(b=>b.onclick=()=>{k=b.dataset.v;setK();});$("[name=s]",dl).onchange=()=>{prj();setK();};$("[name=c]",dl).onchange=conv;$("[name=a]",dl).oninput=conv;$("[name=r]",dl).oninput=conv;
-  prj(true);setK();conv();const del=$("[data-del]",dl);if(del)del.onclick=()=>{dl._close();fnDel(e);};
+  $$("[data-seg] button",dl).forEach(b=>b.onclick=()=>{k=b.dataset.v;setK();});$("[name=s]",dl).onchange=()=>{prj();setK();forO();};$("[name=c]",dl).onchange=conv;$("[name=a]",dl).oninput=conv;$("[name=r]",dl).oninput=conv;
+  prj(true);setK();conv();forO();const del=$("[data-del]",dl);if(del)del.onclick=()=>{dl._close();fnDel(e);};
 }
 function fnRateDlg(){const D=fnNow();dialog({title:"Dollar rate",sub:"Used when you enter an amount in dollars. Entries already saved keep the rate they were saved with.",ok:"Save",
   body:`<label class="field"><span>1 $ in dirhams</span><input class="in" name="r" inputmode="decimal" autocomplete="off" value="${esc(String(D.rate))}"></label>`,
@@ -1030,12 +1034,22 @@ function fnBreak(L){const m=FNV.mode,rows=[],grp=f=>{const g={};L.forEach(e=>{co
   else if(m==="all"){const g=grp(e=>e.d.slice(0,4));Object.keys(g).sort().reverse().forEach(y=>rows.push({label:y,to:"year|"+y+"-01-01",...fnSum(g[y])}));}
   return rows;}
 /* who added an entry: e.by = the team member id the server stamps when a team user adds it; no by = Karim */
-const fnBy=e=>{if(!e.by)return MGR?OWNER:OWNER;if(MGR&&ME.mid&&e.by===ME.mid)return"You";const m=member(e.by);return m?m.name:"A team user";};
-const fnByKey=e=>e.by||"owner";
+/* v128 roles: a manager adds entries FOR Karim or for a partner of that business (e.for = "owner" or the partner's member id, e.by = the manager);
+   a partner's or Karim's own entries carry their own name (no "for"). The person of an entry = for || by || Karim. */
+const FNMG=MGR&&!PTNR;
+const fnPeople=()=>MGR?(fnNow().people||[]):members().map(m=>({id:m.id,name:m.name,role:memRole(m),spaces:m.fin&&m.fin.all?fnNow().spaces.map(x=>x.id):finIds(m)}));
+const fnPartnersOf=sid=>fnPeople().filter(x=>x.role==="partner"&&(x.spaces||[]).includes(sid));
+const fnPName=id=>{if(!id||id==="owner")return OWNER;if(MGR&&ME.mid&&id===ME.mid)return"You";const m=member(id)||fnPeople().find(x=>x.id===id);return m?m.name:"A team user";};
+const fnBy=e=>fnPName(e.by);
+const fnByKey=e=>e.for||e.by||"owner";
+const fnCanEd=e=>!PTNR||(!!ME.mid&&e.by===ME.mid);
+function fnByTag(e){const P=fnPName(fnByKey(e)),B=fnPName(e.by),ini=P==="You"?"":`<span class="fnbyi">${esc(initials(P))}</span>`;
+  if(e.for&&e.by&&e.for!==e.by)return `<span class="fnby" title="${esc(P)} · added by ${esc(B)}">${ini}${esc(P)} · added by ${esc(B==="You"?"you":B)}</span>`;
+  return `<span class="fnby" title="Added by ${esc(P)}">${ini}by ${esc(P)}</span>`;}
 function fnRow(e,sc){const D=fnNow(),s=e.s==="personal"?null:D.spaces.find(x=>x.id===e.s),pr=s&&e.p&&s.projects.find(x=>x.id===e.p),usd=e.c==="USD",name=e.l||(e.k==="in"?"Income":"Charge");
-  const meta=[dAt(e.d).toLocaleDateString("en-GB",{day:"numeric",month:"short",...(e.d.slice(0,4)!==todayS().slice(0,4)?{year:"numeric"}:{})}),sc.t==="all"||sc.t==="space"?(pr?pr.name:s?"No project":""):"",e.n].filter(Boolean).join(" · "),by=sc.t==="personal"?"":fnBy(e);
-  return `<div class="row fnrow"><span class="fnsign ${e.k}" aria-hidden="true">${e.k==="in"?"+":"−"}</span><span class="tx"><button type="button" class="lgname" data-fne="${e.id}">${esc(name)}</button><span class="meta">${esc(meta)}${by?`<span class="fnby" title="Added by ${esc(by)}">${by==="You"?"":`<span class="fnbyi">${esc(initials(by))}</span>`}by ${esc(by)}</span>`:""}</span></span>
-    ${s&&sc.t==="all"?`<span class="badge b fnbz" style="${bvars(s.color)}">${esc(s.name)}</span>`:""}<span class="fnamt ${e.k==="in"?"fnpos":"fnneg"}">${e.k==="in"?"+":"−"}${fnM(fnDH(e))}${usd?`<small>$${fnN(e.a)} × ${fnN(e.r>0?e.r:D.rate)}</small>`:""}</span><button type="button" class="ib sm" data-fnm="${e.id}" aria-label="Actions for ${esc(name)}">${ic("dots")}</button></div>`;}
+  const meta=[dAt(e.d).toLocaleDateString("en-GB",{day:"numeric",month:"short",...(e.d.slice(0,4)!==todayS().slice(0,4)?{year:"numeric"}:{})}),sc.t==="all"||sc.t==="space"?(pr?pr.name:s?"No project":""):"",e.n].filter(Boolean).join(" · "),by=sc.t==="personal"?"":fnByTag(e),ed=fnCanEd(e);
+  return `<div class="row fnrow"><span class="fnsign ${e.k}" aria-hidden="true">${e.k==="in"?"+":"−"}</span><span class="tx">${ed?`<button type="button" class="lgname" data-fne="${e.id}">${esc(name)}</button>`:`<span class="fnlro">${esc(name)}</span>`}<span class="meta">${esc(meta)}${by}</span></span>
+    ${s&&sc.t==="all"?`<span class="badge b fnbz" style="${bvars(s.color)}">${esc(s.name)}</span>`:""}<span class="fnamt ${e.k==="in"?"fnpos":"fnneg"}">${e.k==="in"?"+":"−"}${fnM(fnDH(e))}${usd?`<small>$${fnN(e.a)} × ${fnN(e.r>0?e.r:D.rate)}</small>`:""}</span>${ed?`<button type="button" class="ib sm" data-fnm="${e.id}" aria-label="Actions for ${esc(name)}">${ic("dots")}</button>`:`<span class="ib sm" aria-hidden="true"></span>`}</div>`;}
 /* ---------- Finances v101: home (all finances + Personal + Debt, then categories → businesses), category, business (stats + entries in two columns), personal, debt ---------- */
 function fnSpaceOpts(sel){const D={...fnNow(),spaces:fnNow().spaces.filter(s=>!FNRO(s.id))},o=s=>`<option value="${s.id}"${sel===s.id?" selected":""}>${esc(s.name)}</option>`,loose=D.spaces.filter(s=>!fnCatOf(s));
   return fnCats().map(c=>{const L=D.spaces.filter(s=>fnCid(s)===c.id);return L.length?`<optgroup label="${esc(c.name)}">${L.map(o).join("")}</optgroup>`:"";}).join("")+(loose.length?(fnCats().length?`<optgroup label="No category">${loose.map(o).join("")}</optgroup>`:loose.map(o).join("")):"");}
@@ -1185,24 +1199,24 @@ function fnTwo(P,L,sc,pre){const per=sc.t==="personal",D=fnNow(),ALL=fnAll(),fin
         ${ro?"":`<button type="button" class="row addrow" data-add="${k}">${ic("plus",15)}${k==="in"?"Add income":per?"Add an expense":"Add a charge"}</button>`}</div>`;};
     $("#fnc",P).textContent=F.length;box.classList.toggle("fnro",!!ro);box.innerHTML=per?side("out","Expenses"):side("in","Income")+side("out","Charges");
     if(ro)$$("[data-fnm]",box).forEach(x=>x.remove());
-    $$("[data-fne]",box).forEach(x=>x.onclick=()=>{const e=find(x.dataset.fne);if(e&&!FNRO(e.s))fnEntryDlg(e);});
+    $$("[data-fne]",box).forEach(x=>x.onclick=()=>{const e=find(x.dataset.fne);if(e&&!FNRO(e.s)&&fnCanEd(e))fnEntryDlg(e);});
     $$("[data-fnm]",box).forEach(x=>x.onclick=()=>{const e=find(x.dataset.fnm);menu(x,[{label:"Edit",icon:"edit",run:()=>fnEntryDlg(e)},{label:"Duplicate for today",icon:"copy",run:()=>{const c={...e};delete c.id;delete c.t;delete c.sample;fnEntryDlg(null,{...c,d:todayS()});}},"-",{label:"Delete",icon:"trash",danger:true,run:()=>fnDel(e)}]);});
     $$("[data-more]",box).forEach(x=>x.onclick=()=>{const k="n"+x.dataset.more;FNF[k]=(FNF[k]||40)+40;paint();});
     $$("[data-add]",box).forEach(x=>x.onclick=()=>fnEntryDlg(null,{...pre,k:x.dataset.add}));};
-  const ws=$("#fnwho",P);if(ws){const keys=[...new Set(L.map(fnByKey))],cnt=k=>L.filter(e=>fnByKey(e)===k).length,nameOf=k=>k==="owner"?OWNER:fnBy({by:k});
+  const ws=$("#fnwho",P);if(ws){const keys=[...new Set(L.map(fnByKey))],cnt=k=>L.filter(e=>fnByKey(e)===k).length,nameOf=k=>fnPName(k);
     if(FNF.who&&!keys.includes(FNF.who))keys.push(FNF.who);keys.sort((a,b)=>a==="owner"?-1:b==="owner"?1:nameOf(a).localeCompare(nameOf(b)));
     ws.innerHTML=`<option value="">Everyone</option>`+keys.map(k=>`<option value="${esc(k)}"${FNF.who===k?" selected":""}>${esc(nameOf(k))} (${cnt(k)})</option>`).join("");
     ws.hidden=keys.length<2&&!FNF.who;ws.onchange=()=>{FNF.who=ws.value;FNF.nin=FNF.nout=40;paint();};}
   FNF.nin=FNF.nout=40;paint();$("#fnq",P).oninput=e=>{FNF.q=e.target.value;FNF.nin=FNF.nout=40;paint();};}
 /* partners / team users who can see this finance business */
-const fnSharedLine=s0=>{const L=members().filter(m=>finMode(m,s0.id));return L.length?`<span class="fnshl">${ic("users",13)}Shared with ${L.map(m=>{const md=finMode(m,s0.id);return `<b>${esc(m.name)}</b> <small>(${md==="view"?"partner":md==="all"?"all finances":"can add entries"})</small>`;}).join(", ")}</span>`:"";};
+const fnSharedLine=s0=>{const L=members().filter(m=>finMode(m,s0.id));return L.length?`<span class="fnshl">${ic("users",13)}Shared with ${L.map(m=>`<b>${esc(m.name)}</b> <small>(${memRole(m)}${finMode(m,s0.id)==="all"?", all finances":""})</small>`).join(", ")}</span>`:"";};
 function fnShareDlg(s0){
   const L=members(),body=()=>L.length?`<div class="fnshr">${L.map(m=>{const md=finMode(m,s0.id);return `<div class="srow">${mav(m,32)}<span class="tx"><b>${esc(m.name)}</b><span>${esc(m.email)}${m.title?" · "+esc(m.title):""}</span></span>
-      ${md==="all"?`<span class="badge fnall" title="Change it in Team">${ic("wallet",12)}All finances</span>`:`<select class="in sm" data-m="${m.id}" aria-label="Access for ${esc(m.name)}"><option value="">No access</option><option value="view"${md==="view"?" selected":""}>Partner · view only</option><option value="edit"${md==="edit"?" selected":""}>Can add entries</option></select>`}</div>`;}).join("")}</div>`
+      ${md==="all"?`<span class="badge fnall" title="Change it in Team">${ic("wallet",12)}All finances</span>`:`<select class="in sm" data-m="${m.id}" aria-label="Access for ${esc(m.name)}"><option value="">No access</option><option value="in"${md==="in"?" selected":""}>${ROLEL[memRole(m)]}</option></select>`}</div>`;}).join("")}</div>`
     :`<p class="muted" style="margin:0">Nobody to share with yet. Create the person first: they sign in with their e-mail and the password you set.</p>`;
-  const dl=dialog({title:"Share “"+s0.name+"”",cls:"wide",sub:"Give a partner or a team user access to the finances of this business only. They never see your other businesses, your personal expenses or your debt.",ok:L.length?"Save":null,
+  const dl=dialog({title:"Share “"+s0.name+"”",cls:"wide",sub:"Partners see all the entries of this business and add their own. Managers add entries for you or for a partner. Nobody sees your other businesses, your personal expenses or your debt.",ok:L.length?"Save":null,
     body:body()+`<button type="button" class="btn g sm" id="fnshu" style="align-self:flex-start;margin-top:12px">${ic("plus",14)}New user</button>`,
-    onOk:s=>{let ch=0;$$("[data-m]",s).forEach(x=>{const m=member(x.dataset.m);if(m&&finMode(m,s0.id)!==x.value){finSet(m,s0.id,x.value);ch++;}});if(ch){save();renderPage();toast("Sharing saved");}}});
+    onOk:s=>{let ch=0;$$("[data-m]",s).forEach(x=>{const m=member(x.dataset.m);if(m&&finMode(m,s0.id)!==x.value){finSet(m,s0.id,x.value==="in");if(!m.role)m.role=memRole(m);ch++;}});if(ch){save();renderPage();toast("Sharing saved");}}});
   $("#fnshu",dl).onclick=()=>{dl._close();userDlg(null);};}
 async function pFinances(P){
   await fnDoc();if(view.a!=="finances")return;if(!FNV.date)FNV.date=todayS();
@@ -2425,14 +2439,18 @@ const bizOfMember=m=>(m.biz||[]).map(id=>M().biz.find(b=>b.id===id)).filter(Bool
 function bizChecks(sel){const L=bizList();return L.length?`<div class="clist">${L.map(b=>`<label class="crow"><input type="checkbox" name="biz" value="${b.id}"${sel.includes(b.id)?" checked":""}><span class="bi" style="${bvars(b.color)}">${esc(initials(b.name))}</span>${esc(b.name)}</label>`).join("")}</div>`:`<small>No businesses yet. You can add them later.</small>`;}
 /* Finances access of a team user (v97): m.fin = {all:true} or {all:false,spaces:[finance business ids]}; missing = no access.
    They only ever see Finances; personal charges are never shared. Enforced on the server later. */
-const finAcc=m=>{const f=m&&m.fin;if(!f)return{k:"none",L:[]};if(f.all)return{k:"all",L:fnNow().spaces};const L=fnNow().spaces.filter(x=>(f.spaces||[]).includes(x.id)||(f.view||[]).includes(x.id));return L.length?{k:"some",L}:{k:"none",L:[]};};
-/* one business for one user: "" no access · "view" partner, can only look · "edit" can add entries */
-const finMode=(m,sid)=>{const f=m&&m.fin;if(!f)return"";if(f.all)return"all";if((f.spaces||[]).includes(sid))return"edit";if((f.view||[]).includes(sid))return"view";return"";};
-function finSet(m,sid,mode){const f=m.fin&&!m.fin.all?m.fin:(m.fin&&m.fin.all?m.fin:{all:false,spaces:[],view:[]});if(f.all)return;
-  f.spaces=(f.spaces||[]).filter(x=>x!==sid);f.view=(f.view||[]).filter(x=>x!==sid);if(mode==="edit")f.spaces.push(sid);if(mode==="view")f.view.push(sid);
-  if(!f.view.length)delete f.view;if(!f.spaces.length&&!f.view)delete m.fin;else{f.all=false;m.fin=f;}}
-function finAccCell(m){const a=finAcc(m),ro=new Set((m.fin&&m.fin.view)||[]);
-  if(a.k==="some")return `<span class="fnacc">${a.L.map(x=>`<span class="badge b" style="${bvars(x.color)}" title="${ro.has(x.id)?"Partner: can only look":"Can add entries"}">${ro.has(x.id)?ic("eye",11):""}${esc(x.name)}</span>`).join("")}</span>`;
+/* v128: m.role = "manager" | "partner"; m.fin.spaces = the businesses (a partner is a partner of those). Old data: fin.view counts as spaces,
+   and a user with only fin.view and no role is a partner. */
+const finIds=m=>{const f=m&&m.fin;return f?[...new Set([...(f.spaces||[]),...(f.view||[])])]:[];};
+const memRole=m=>m&&m.role==="partner"||m&&!m.role&&m.fin&&!m.fin.all&&(m.fin.view||[]).length&&!(m.fin.spaces||[]).length?"partner":"manager";
+const ROLEL={manager:"Manager",partner:"Partner"};
+const roleBadge=m=>`<span class="badge urole${memRole(m)==="partner"?" pt":""}">${ROLEL[memRole(m)]}</span>`;
+const finAcc=m=>{const f=m&&m.fin;if(!f)return{k:"none",L:[]};if(f.all&&memRole(m)!=="partner")return{k:"all",L:fnNow().spaces};const ids=finIds(m),L=fnNow().spaces.filter(x=>ids.includes(x.id));return L.length?{k:"some",L}:{k:"none",L:[]};};
+/* one business for one user: "" no access · "all" every business (manager) · "in" this business */
+const finMode=(m,sid)=>{const a=finAcc(m);return a.k==="all"?"all":a.L.some(x=>x.id===sid)?"in":"";};
+function finSet(m,sid,on){if(finAcc(m).k==="all")return;const ids=finIds(m).filter(x=>x!==sid);if(on)ids.push(sid);if(ids.length)m.fin={all:false,spaces:ids};else delete m.fin;}
+function finAccCell(m){const a=finAcc(m);
+  if(a.k==="some")return `<span class="fnacc">${a.L.map(x=>`<span class="badge b" style="${bvars(x.color)}">${esc(x.name)}</span>`).join("")}</span>`;
   if(a.k==="all")return `<span class="badge fnall">${ic("wallet",12)}All finances</span>`;
   if(a.k==="some")return `<span class="fnacc">${a.L.map(x=>`<span class="badge b" style="${bvars(x.color)}">${esc(x.name)}</span>`).join("")}</span>`;
   return `<span class="muted">No access</span>`;}
@@ -2444,24 +2462,25 @@ function userDlg(m,preBiz){
   dialog({title:m?"Edit user":"New user",sub:m?"":ONSRV?"You set their password. They sign in with this e-mail and that password.":"They sign in with this e-mail. You set their password on your server.",ok:m?"Save":"Create user",
     body:`<label class="field"><span>Full name</span><input class="in" name="n" maxlength="60" placeholder="e.g. Salma Bennani" value="${esc(m?m.name:"")}"></label>
       <label class="field"><span>E-mail</span><input class="in" name="e" type="email" maxlength="120" placeholder="name@company.com" value="${esc(m?m.email:"")}"></label>
-      <label class="field"><span>Role</span><input class="in" name="t" maxlength="60" placeholder="Optional — e.g. Store manager" value="${esc(m?m.title||"":"")}"></label>
-      <div class="field"><span>Finances access</span><div class="seg" data-fseg role="group" aria-label="Finances access">${[["none","No access"],["all","All finances"],["some","Some businesses"]].map(([k,l])=>`<button type="button" data-v="${k}" class="${finAcc(m).k===k||(!m&&k==="none")?"on":""}">${l}</button>`).join("")}</div>
-        <div class="clist" id="fsp" style="margin-top:8px"${finAcc(m).k==="some"?"":" hidden"}>${fnNow().spaces.length?fnNow().spaces.map(x=>{const md=m&&m.fin&&!m.fin.all?finMode(m,x.id):"";return `<div class="crow fsrow"><label class="fsl"><input type="checkbox" name="fs" value="${x.id}"${md?" checked":""}><span class="badge b" style="${bvars(x.color)}">${esc(x.name)}</span></label><select class="in sm" name="fm" data-s="${x.id}" aria-label="Access to ${esc(x.name)}"><option value="edit"${md!=="view"?" selected":""}>Can add entries</option><option value="view"${md==="view"?" selected":""}>Partner · view only</option></select></div>`;}).join(""):`<p class="muted" style="margin:0;font-size:var(--t-sm)">No business in Finances yet. Make them in Finances first.</p>`}</div>
-        <small>They only see Finances, and only the businesses you give them. A partner can only look; “Can add entries” lets them add income and charges. Your personal expenses and debt are never shown.</small></div>${ONSRV?`
+      <label class="field"><span>Role</span><select class="in" name="rl"><option value="manager"${m&&memRole(m)==="partner"?"":" selected"}>Manager</option><option value="partner"${m&&memRole(m)==="partner"?" selected":""}>Partner</option></select><small id="rlh"></small></label>
+      <label class="field"><span>Job title</span><input class="in" name="t" maxlength="60" placeholder="Optional — e.g. Store manager" value="${esc(m?m.title||"":"")}"></label>
+      <div class="field"><span id="fsl">Finances access</span><div class="seg" data-fseg role="group" aria-label="Finances access">${[["none","No access"],["all","All finances"],["some","Some businesses"]].map(([k,l])=>`<button type="button" data-v="${k}" class="${finAcc(m).k===k||(!m&&k==="none")?"on":""}">${l}</button>`).join("")}</div>
+        <div class="clist" id="fsp" style="margin-top:8px"${finAcc(m).k==="some"?"":" hidden"}>${fnNow().spaces.length?fnNow().spaces.map(x=>{const md=m&&finAcc(m).k==="some"&&finMode(m,x.id);return `<label class="crow"><input type="checkbox" name="fs" value="${x.id}"${md?" checked":""}><span class="badge b" style="${bvars(x.color)}">${esc(x.name)}</span></label>`;}).join(""):`<p class="muted" style="margin:0;font-size:var(--t-sm)">No business in Finances yet. Make them in Finances first.</p>`}</div>
+        <small>They only see Finances, and only these businesses. Your personal expenses and debt are never shown.</small></div>${ONSRV?`
       <div class="field"><span>${m?"New password":"Password"}</span><div class="ltrow"><input class="in" type="password" name="pw" maxlength="100" autocomplete="new-password" placeholder="${m?"Leave empty to keep the current one":"At least 8 characters"}"><button type="button" class="btn g sm" id="pwshow">Show</button><button type="button" class="btn g sm" id="pwgen">Generate</button></div><small>You set it and give it to them. It is stored safely on your server and never shown again.</small></div>`:""}`,
     onOk:s=>{const n=$("[name=n]",s).value.trim(),e=$("[name=e]",s).value.trim().toLowerCase(),t=$("[name=t]",s).value.trim();
       if(!n){$("[name=n]",s).focus();toast("Type the person's name");return false;}
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){$("[name=e]",s).focus();toast("That e-mail doesn't look right");return false;}
       if(members().some(x=>x!==m&&x.email===e)){$("[name=e]",s).focus();toast("Another user already has this e-mail");return false;}
-      const biz=m?m.biz||[]:[],fk=$("[data-fseg] .on",s).dataset.v,fsel=$$("[name=fs]:checked",s).map(x=>x.value),fmd=id=>($(`[name=fm][data-s="${id}"]`,s)||{}).value||"edit";
-      if(fk==="some"&&!fsel.length){toast("Tick at least one business, or choose No access");return false;}
+      const rl=$("[name=rl]",s).value==="partner"?"partner":"manager",biz=m?m.biz||[]:[],fk=rl==="partner"?"some":$("[data-fseg] .on",s).dataset.v,fsel=$$("[name=fs]:checked",s).map(x=>x.value);
+      if(fk==="some"&&!fsel.length){toast(rl==="partner"?"Tick the businesses this partner is in":"Tick at least one business, or choose No access");return false;}
       const pwI=$("[name=pw]",s),pw=pwI?pwI.value:"";if(pwI&&(pw||!m)&&pw.length<8){pwI.focus();toast(m?"The new password needs at least 8 characters":"Set a password of at least 8 characters");return false;}
-      const fe=fsel.filter(id=>fmd(id)==="edit"),fv=fsel.filter(id=>fmd(id)==="view");
-      const fin=fk==="all"?{all:true}:fk==="some"?{all:false,spaces:fe,...(fv.length?{view:fv}:{})}:null;
-      if(m){Object.assign(m,{name:n,email:e,title:t,biz});if(fin)m.fin=fin;else delete m.fin;}else{const used=members().map(x=>x.c||0);let c=0;while(used.includes(c)&&c<MTINT.length-1)c++;members().push({id:uid(),name:n,email:e,title:t,biz,c,...(fin?{fin}:{}),added:Date.now()});}
+      const fin=fk==="all"?{all:true}:fk==="some"?{all:false,spaces:fsel}:null;
+      if(m){Object.assign(m,{name:n,email:e,title:t,biz,role:rl});if(fin)m.fin=fin;else delete m.fin;}else{const used=members().map(x=>x.c||0);let c=0;while(used.includes(c)&&c<MTINT.length-1)c++;members().push({id:uid(),name:n,email:e,title:t,role:rl,biz,c,...(fin?{fin}:{}),added:Date.now()});}
       save();route();const who=m||members()[members().length-1];if(pw)srvSetPw(who,pw);else toast(m?"Saved":"User created");}});
   const fd=$$(".scrim").pop();if(fd)$$("[data-fseg] button",fd).forEach(x=>x.onclick=()=>{$$("[data-fseg] button",fd).forEach(y=>y.classList.toggle("on",y===x));$("#fsp",fd).hidden=x.dataset.v!=="some";});
-  if(fd){$$("[name=fm]",fd).forEach(x=>x.onchange=()=>{const c=$(`[name=fs][value="${x.dataset.s}"]`,fd);if(c)c.checked=true;});
+  if(fd){const rs=$("[name=rl]",fd),rol=()=>{const pt=rs.value==="partner";$("#rlh",fd).textContent=pt?"A partner sees all the entries of his businesses and adds his own. He can only change his own entries. A business can have several partners.":"A manager adds, edits and deletes entries in his businesses, for you or for one of their partners.";
+      $("[data-fseg]",fd).hidden=pt;$("#fsl",fd).textContent=pt?"Partner in":"Finances access";$("#fsp",fd).hidden=pt?false:$("[data-fseg] .on",fd).dataset.v!=="some";};rs.onchange=rol;rol();
     const pi=$("[name=pw]",fd),sh=$("#pwshow",fd),gn=$("#pwgen",fd);if(pi){sh.onclick=()=>{pi.type=pi.type==="password"?"text":"password";sh.textContent=pi.type==="password"?"Show":"Hide";};
       gn.onclick=()=>{const A="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789",r=crypto.getRandomValues(new Uint32Array(14));pi.value=[...r].map(n=>A[n%A.length]).join("");pi.type="text";sh.textContent="Hide";copyText(pi.value,"Password");};}}
 }
@@ -2497,9 +2516,9 @@ async function pTeam(P){
   P.innerHTML=`<div class="ph"><div class="grow"><div><h1 class="pt">Team</h1><p>The people who can sign in. They will only see Finances, and only the businesses you give them.</p></div></div><button type="button" class="btn p" id="nu">${ic("plus",15)}New user</button></div>
    <div id="tbody"></div>`;
   $("#nu").onclick=()=>userDlg();const box=$("#tbody");
-  box.innerHTML=`<section class="card">${L.length?`<div class="tw"><table class="t"><thead><tr><th scope="col">User</th><th scope="col" class="fa">Finances access</th><th scope="col" class="hp">Added</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody>
-     ${L.map(m=>{const bs=bizOfMember(m),n=sharedCount(m);return `<tr data-u="${m.id}"><td><span class="u-cell">${mav(m,32)}<span class="tx"><b>${esc(m.name)}</b><span>${esc(m.email)}${m.title?" · "+esc(m.title):""}</span></span></span></td>
-<td class="fa">${finAccCell(m)}</td><td class="muted hp">${ago(m.added)}</td>
+  box.innerHTML=`<section class="card">${L.length?`<div class="tw"><table class="t"><thead><tr><th scope="col">User</th><th scope="col" class="hrl">Role</th><th scope="col" class="fa">Finances access</th><th scope="col" class="hp">Added</th><th scope="col"><span style="position:absolute;left:-9999px">Actions</span></th></tr></thead><tbody>
+     ${L.map(m=>{const bs=bizOfMember(m),n=sharedCount(m);return `<tr data-u="${m.id}"><td><span class="u-cell">${mav(m,32)}<span class="tx"><b>${esc(m.name)}</b><span>${esc(m.email)}${m.title?" · "+esc(m.title):""}<span class="srl"> · ${ROLEL[memRole(m)]}</span></span></span></span></td>
+<td class="hrl">${roleBadge(m)}</td><td class="fa">${finAccCell(m)}</td><td class="muted hp">${ago(m.added)}</td>
        <td style="width:40px;text-align:right"><button type="button" class="ib sm" data-um="${m.id}" aria-label="Actions for ${esc(m.name)}">${ic("dots")}</button></td></tr>`;}).join("")}</tbody></table></div>`
      :`<div class="empty-box"><span class="tile">${ic("users")}</span><h2>No users yet</h2><p>Create an account for each team leader who will enter finances.</p><button type="button" class="btn p" id="nu2">${ic("plus",15)}New user</button></div>`}</section>`;
   const n2=$("#nu2");if(n2)n2.onclick=()=>userDlg();

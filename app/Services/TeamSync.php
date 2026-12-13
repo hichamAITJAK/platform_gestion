@@ -10,14 +10,17 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 
 /**
- * ws/meta.team.members → manager accounts (docs/03 "POST /api/team/sync", docs/04 "Managers").
+ * ws/meta.team.members → team accounts (docs/03 "POST /api/team/sync", docs/04 "Team users: Manager and Partner").
  *
  * - The e-mail is the login. A new member gets an account with no password and an invite e-mail
  *   with a link to set one (valid 7 days).
  * - Name / e-mail changes follow the Team page. A member removed from the page is switched off
  *   at once (signed out everywhere, invite link killed).
- * - members[].fin is copied into manager_finance_access (what each manager may see in Finances):
- *   fin.all = every business (can add entries), fin.spaces = can add entries, fin.view = partner, view only.
+ * - members[].role ("manager" | "partner"; old data without a role: partner if fin has only "view")
+ *   is copied into users.role.
+ * - members[].fin is copied into manager_finance_access (the Finances businesses of each team user, A):
+ *   fin.all (managers only) = every business, otherwise fin.spaces (an old fin.view counts too).
+ *   can_edit is no longer used (always 1): the role decides what they may change.
  *
  * Runs after every save of ws/meta by Karim, after an import, and from `php artisan workspace:team-sync`.
  */
@@ -37,7 +40,7 @@ class TeamSync
         $members = is_array($meta->team->members ?? null) ? $meta->team->members : [];
 
         $toInvite = [];
-        $access = [];      // [user_id, all_spaces, space_id, can_edit]
+        $access = [];      // [user_id, all_spaces, space_id, can_edit (always 1)]
         $keep = [];
         $seen = [];
 
@@ -71,7 +74,7 @@ class TeamSync
                 }
                 $seen[$email] = true;
 
-                $user = User::where('role', 'manager')->where('member_id', $id)->first()
+                $user = User::whereIn('role', ['manager', 'partner'])->where('member_id', $id)->first()
                     ?? User::where('email', $email)->first();
                 if ($user && $user->isOwner()) {
                     $report['skipped'][] = "$label: $email is Karim's own sign-in";
@@ -79,15 +82,17 @@ class TeamSync
                     continue;
                 }
                 $name = mb_substr($label === '(no name)' ? $email : $label, 0, 120);
+                $role = ManagerFilter::memberRole($m);
 
                 if (! $user) {
-                    $user = User::create(['name' => $name, 'email' => $email, 'role' => 'manager', 'member_id' => $id, 'active' => true]);
+                    $user = User::create(['name' => $name, 'email' => $email, 'role' => $role, 'member_id' => $id, 'active' => true]);
                     $report['created'][] = $email;
                     $new = true;
                 } else {
                     $new = false;
                     $user->name = $name;
                     $user->member_id = $id;
+                    $user->role = $role;
                     if ($user->email !== $email) {
                         if (User::where('email', $email)->where('id', '!=', $user->id)->exists()) {
                             $report['skipped'][] = "$label: cannot change the e-mail to $email (already used)";
@@ -108,18 +113,11 @@ class TeamSync
 
                 $fin = $m->fin ?? null;     // missing = no access (cannot sign in, gets no invite)
                 $before = count($access);
-                if (is_object($fin) && ! empty($fin->all)) {
+                if (is_object($fin) && ! empty($fin->all) && $role === 'manager') {
                     $access[] = [$user->id, 1, '', 1];
                 } elseif (is_object($fin)) {
-                    $ids = fn ($list) => is_array($list) ? array_unique(array_filter($list, fn ($s) => is_string($s) && $s !== '' && strlen($s) <= 64)) : [];
-                    $view = $ids($fin->view ?? null);
-                    foreach ($ids($fin->spaces ?? null) as $s) {
-                        if (! in_array($s, $view, true)) {      // in both lists: the safer one (view only) wins
-                            $access[] = [$user->id, 0, $s, 1];
-                        }
-                    }
-                    foreach ($view as $s) {
-                        $access[] = [$user->id, 0, $s, 0];
+                    foreach (ManagerFilter::memberSpaces($m, $role, []) as $s) {
+                        $access[] = [$user->id, 0, $s, 1];
                     }
                 }
                 if ($new && $inviteNew && count($access) > $before) {
@@ -128,7 +126,7 @@ class TeamSync
             }
 
             // Removed from the Team page → switched off and signed out everywhere.
-            foreach (User::where('role', 'manager')->where('active', true)->whereNotIn('id', $keep ?: [0])->get() as $u) {
+            foreach (User::whereIn('role', ['manager', 'partner'])->where('active', true)->whereNotIn('id', $keep ?: [0])->get() as $u) {
                 $u->forceFill(['active' => false, 'remember_token' => Str::random(60)])->save();
                 DB::table('sessions')->where('user_id', $u->id)->delete();
                 DB::table('password_reset_tokens')->where('email', $u->email)->delete();
@@ -150,7 +148,7 @@ class TeamSync
         });
 
         if ($invitePending) {
-            foreach (User::where('role', 'manager')->where('active', true)->whereNull('password')->get() as $u) {
+            foreach (User::whereIn('role', ['manager', 'partner'])->where('active', true)->whereNull('password')->get() as $u) {
                 if (self::hasAccess($u)) {
                     $toInvite[$u->id] = $u;
                 }

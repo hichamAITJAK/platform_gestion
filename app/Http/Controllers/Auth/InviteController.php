@@ -35,7 +35,7 @@ class InviteController extends Controller
         $status = Password::broker('invites')->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function (User $user, string $password) {
-                if ($user->role !== 'manager' || ! $user->active) {
+                if (! $user->isTeam() || ! $user->active) {
                     return;     // only active team leaders use invite links
                 }
                 $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
@@ -43,7 +43,7 @@ class InviteController extends Controller
         );
 
         $user = User::where('email', Str::lower((string) $request->input('email')))->first();
-        if ($status !== Password::PASSWORD_RESET || ! $user || $user->role !== 'manager' || ! $user->active || ! $user->password) {
+        if ($status !== Password::PASSWORD_RESET || ! $user || ! $user->isTeam() || ! $user->active || ! $user->password) {
             return back()->withInput($request->only('email'))
                 ->withErrors(['token' => 'This link does not work any more. Ask Karim to send you a new one.']);
         }

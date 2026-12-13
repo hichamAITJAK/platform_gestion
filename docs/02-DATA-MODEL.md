@@ -12,7 +12,7 @@ Documents marked **sample** (`"sample": true`, ids starting `s_`) are demo conte
 | `wsp/{pageId}` | Content of one project page (8 kinds), also the 5 spaces of a "not project dependent" business |
 | `wsh/{projectId}` | History of a project |
 | `wsb/{bizId}` | A business's links, brand kit (colors, fonts, logo, files) |
-| `wst/main` | All to-dos |
+| `wst/main` | All to-dos (each can have `tags:[{x,c}]` custom badges) |
 | `wsc/main` | Calendar events |
 | `wsn/main`, `wsn/{pageId}` | Notebook index + one doc per notebook page |
 | `wsv/main`, `wsv/{boardId}` | Vision boards index + one doc per board |
@@ -52,7 +52,7 @@ Valid path regex: `^ws[a-z]?\/[A-Za-z0-9_-]{1,64}$`.
   "trash": [{ "type": "project", "at": 0, "project": { /* project */ } }, { "type": "page", "at": 0, "pid": "p1", "idx": 2, "page": { /* page */ } }],
   "team": { "members": [{ "id": "u1", "name": "Omar", "email": "omar@…", "title": "Manager", "c": "teal", "added": 0,
                           "fin": { "all": true } | { "all": false, "spaces": ["fs1"] } /* missing = no access */ }] },
-  "portals": [{ "id": "x1", "token": "24 chars [A-Za-z0-9]", "kind": "project"|"board"|"lib"|"bp"|"sheet", "ref": "<id>", "on": true, "created": 0 }],
+  "portals": [{ "id": "x1", "token": "24 chars [A-Za-z0-9]", "kind": "project"|"board"|"lib"|"bp"|"sheet"|"note", "ref": "<id>", "on": true, "created": 0 }],
   "portalBase": "https://portal.devlops.ma",
   "ltypes": [{ "id": "t1", "name": "Ads account", "color": "orange" }],
   "pins": [{ "k": "biz"|"cat"|"proj"|"board"|"lib"|"bp", "id": "<id>" }]
@@ -77,7 +77,7 @@ Valid path regex: `^ws[a-z]?\/[A-Za-z0-9_-]{1,64}$`.
 // wsg/y2026
 { "entries": [{ "id": "e1", "k": "in"|"out", "a": 1200, "c": "MAD"|"USD", "r": 10 /* USD only */,
                 "d": "2026-12-07", "s": "fs1" | "personal", "p": "fp1" | null, "l": "Sales of the day", "n": "note", "t": 0,
-                "by": "<userId>"   /* added by the server when a manager writes it */ }] }
+                "by": "<member id>"   /* who ADDED it: ws/meta.team.members[].id, stamped by the server on a team user's new entry; missing = Karim */ }] }
 ```
 Money in DH = `a` (MAD) or `a × (r || rate)` (USD). Profit = income − charges. Personal entries (`s:"personal"`) are charges only.
 
@@ -85,7 +85,7 @@ Money in DH = `a` (MAD) or `a × (r || rate)` (USD). Profit = income − charges
 ```jsonc
 { "items": [{ "id": "t1", "text": "Call the supplier", "who": null, "biz": "b1"|null, "pid": "p1"|null,
               "due": "2026-12-09"|null, "pri": "high"|"normal"|"low", "rep": null|"daily"|"weekly"|"monthly",
-              "note": "", "done": false, "doneAt": 0, "created": 0 }] }
+              "note": "", "tags": [{ "x": "Shooting", "c": "orange" }], "done": false, "doneAt": 0, "created": 0 }] }
 ```
 
 ## Staff — `wsf/main`
@@ -129,7 +129,8 @@ Money in DH = `a` (MAD) or `a × (r || rate)` (USD). Profit = income − charges
 ## Vision boards — `wsv/main` and `wsv/{boardId}`
 ```jsonc
 { "boards": [{ "id": "v1", "title": "Open a Dubai store", "biz": "b1" /* business board */ | missing /* general */, "cat": "c1",
-               "stage": "dream"|"plan"|"doing"|"done", "due": "2027-03-26", "created": 0, "updated": 0 }] }
+               "stage": "dream"|"plan"|"doing"|"done", "due": "2027-03-26", "created": 0, "updated": 0,
+               "sheets": [{ "id": "", "name": "Sheet 1" }, { "id": "s2x", "name": "Plan B" }] /* optional: extra diagram sheets → wsv/{boardId}-{sheetId} */ }] }
 // wsv/{id}: {"nodes":[…],"edges":[…],"view":{x,y,z},"vlock":true,"notes":[{"id","text","tone","tags":[{x,c}],"list":[…],"t"}],
 //            "todos":[…]  /* general boards only */}
 ```

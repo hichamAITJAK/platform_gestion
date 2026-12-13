@@ -371,7 +371,6 @@ select.in:not([multiple]) option:checked{background:var(--accent-t);color:var(--
 select.in:not([multiple]) option:disabled{color:var(--muted);background:none;cursor:default}
 select.in:not([multiple]) option::checkmark{order:1;margin-left:auto;color:var(--accent)}
 }
-}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--text);color:#fff;padding:10px 16px;border-radius:var(--r);font-size:var(--t-sm);font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:120;box-shadow:var(--sh-pop);display:flex;gap:12px;align-items:center}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .toast button{color:#9CC3FF;font-weight:700}
@@ -1099,7 +1098,8 @@ table.t th:last-child,table.t td:last-child{padding-left:0;padding-right:8px}
 .fnshr{display:flex;flex-direction:column}.fnshr .srow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line,#EDEFF2)}.fnshr .srow .tx{flex:1;min-width:0;display:flex;flex-direction:column}.fnshr .srow .tx span{font-size:12.5px;color:var(--muted)}
 .fnshr .srow select{min-width:190px;width:auto}.fnro .lgname{color:inherit;cursor:default;text-decoration:none}
 .fsrow{display:flex;align-items:center;gap:10px;justify-content:space-between}.fsrow .fsl{display:flex;align-items:center;gap:8px;cursor:pointer}.fsrow select{width:auto}
-/* entry author (v126) */
+/* entry author (v126) + roles (v128) */
+.fnlro{font-weight:600;color:inherit}.urole{display:inline-flex;align-items:center;gap:4px}.urole.pt{background:#EEF4FE;color:#0A4FB8}.srl{display:none}@media (max-width:760px){table.t .hrl{display:none}.srl{display:inline}}
 .fnby{display:inline-flex;align-items:center;gap:4px;margin-left:6px;white-space:nowrap}.fnby::before{content:"·";margin-right:2px}
 .fnbyi{display:inline-grid;place-items:center;min-width:16px;padding:0 3px;height:16px;border-radius:5px;background:#EEF4FE;color:#0A4FB8;font-size:9px;font-weight:700}
 /* ===== legacy tools (Block note, Phase table, Table) — v54 rules, mapped to B1 tokens ===== */

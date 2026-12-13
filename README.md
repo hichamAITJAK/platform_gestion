@@ -31,7 +31,7 @@ Karim's Workspace is Karim's head office: his businesses, projects, to-dos, cale
 
 1. The app stores everything as **JSON documents** addressed by a path like `ws/meta`, `wst/main`, `wsp/<pageId>`, `wsg/y2026`. It reads them, subscribes to changes, and writes whole documents back.
 2. `claude-shim.js` turns that into plain HTTP: `GET/PUT/DELETE /api/docs/{path}`, `POST /api/docs/poll` for live updates, `POST /api/assets` for uploads, files served at `/_blob/{id}`.
-3. You build that API in **Laravel 11** on PHP 8.2+ and MySQL 8, with sessions, two roles (owner and manager) and public portals.
+3. You build that API in **Laravel 13** on PHP 8.3+ and MySQL 8, with sessions, two roles (owner and manager) and public portals.
 4. Managers (team leaders) only ever see **Finances**, only for the businesses Karim gives them. The server filters what they read and merges what they write. The front-end already has the manager screen.
 5. A daily job sends Karim his reminders by e-mail.
 

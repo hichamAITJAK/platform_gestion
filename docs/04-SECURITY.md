@@ -6,10 +6,11 @@ One account, role `owner`. Full read/write on every document and asset. 2FA (TOT
 ## Managers (team leaders)
 Created from `ws/meta.team.members` (e-mail = login). Their access is `members[].fin`:
 - `{"all": true}` → every Finances business (not Personal, not Debt),
-- `{"all": false, "spaces": ["fs1","fs2"]}` → only those Finances businesses,
+- `{"all": false, "spaces": ["fs1"], "view": ["fs2"]}` → `spaces` = businesses where they **can add entries**, `view` = businesses where they are a **partner: can only look** (either list may be missing),
 - missing → no access (the account can sign in but sees nothing; better: block sign-in).
 
-The allowed set `A` = those Finances business ids (for `all`: every `wsg/main.spaces[].id`). Recompute on each request (Karim can change it any time).
+The readable set `A` = `spaces` ∪ `view` (for `all`: every `wsg/main.spaces[].id`). The writable set `W` = `spaces` only (for `all`: all). Recompute on each request (Karim can change it any time).
+Put the partner-only ids in the page: `<meta name="ws-user" content='{"id":…,"mid":"<their ws/meta.team.members[].id>","name":"…","role":"manager","ro":["fs2"]}'>` — the app then hides "New entry", "Add income/charge" and the entry menus for those businesses. That is comfort only: **all write rules below use `W`, never `A`.**
 
 ### What a manager can read (filter on the server — never trust the browser)
 | Path | Returned to a manager |
@@ -22,12 +23,26 @@ The allowed set `A` = those Finances business ids (for `all`: every `wsg/main.sp
 ### What a manager can write (merge on the server)
 | Path | Rule |
 |---|---|
-| `wsg/y{YYYY}` | new doc = server's entries with `s ∉ A` + the manager's entries with `s ∈ A` (add, change, delete only inside A). Stamp `by: <userId>` on entries they add or change. If the year doc is new, also add the year to `wsg/main.years`. |
-| `wsg/main` | only `spaces[i].projects` of spaces in A can change; everything else is kept from the server. |
+| `wsg/y{YYYY}` | new doc = server's entries with `s ∉ W` + the manager's entries with `s ∈ W` (add, change, delete only inside W — a partner-only business can never be changed). Stamp `by: <their ws/meta.team.members[].id>` on entries they ADD (not on edits: `by` = who added it, it never changes; Karim's own entries have no `by`). If the year doc is new, also add the year to `wsg/main.years`. |
+| `wsg/main` | only `spaces[i].projects` of spaces in W can change; everything else is kept from the server. |
 | everything else | `403 forbidden` |
 Return the merged doc (filtered) in the PUT response; the shim pushes it back to the page.
 
 The front-end already hides everything else for a manager (only Finances, no Personal/Debt/Compare, no New business/category, no settings, entry window without "Personal expenses") — see 08. That is comfort, not security: the server rules above are the security.
+
+## Several people writing the same Finances year (merge, not overwrite)
+Karim and his managers can add entries to the same `wsg/y{YYYY}` document at the same time. The app always sends the whole document, so a plain save would erase an entry someone else added a few seconds earlier (before the page's next 4-second poll). So for **`wsg/y{YYYY}`** the server does a **3-way merge by entry id**, for the owner and for managers:
+- The shim sends `base` = the version the page last had. Keep every version's content for 30 days (`document_versions`), so the server can load that base.
+- If `base` = the current version: store as sent (managers: still filtered to their businesses).
+- Otherwise:
+  - start from the **current** server entries
+  - entries the writer **added or changed** compared with `base` replace or join them
+  - entries that were in `base` and are **missing** from what was sent are deleted
+  - for a manager, only entries of their own businesses are touched
+  - entries others added since `base` are kept
+- Return the merged document. The shim gives it back to the page.
+
+`merge_entries()` in `reference-server/mock_server.py` is the reference: copy its behaviour exactly. Every other document is written by Karim alone: last save wins (as on Claude).
 
 ## Portals (public read-only links)
 `ws/meta.portals[]`: `{token, kind, ref, on}`. A visitor of `/portal/{token}` may read:
@@ -35,12 +50,13 @@ The front-end already hides everything else for a manager (only Finances, no Per
 | kind | `ws/meta` returned | Other documents |
 |---|---|---|
 | `project` | `{portals:[this one], projects:[the project if not archived], biz:[its business], cats:[], …}` | `wsp/{pageId}` for each page of that project |
-| `board` (general boards only, `!board.biz`) | `{portals:[this one], …empty}` | `wsv/main` = `{boards:[that board]}`, `wsv/{ref}` |
+| `board` (general boards only, `!board.biz`) | `{portals:[this one], …empty}` | `wsv/main` = `{boards:[that board]}`, `wsv/{ref}`, plus `wsv/{ref}-{sheetId}` for every `sheets[].id` (non-empty) of that board |
 | `lib` | `{portals:[this one], …}` | `wsy/main` = `{items:[that item], bps:[]}`, `wsy/{ref}` |
 | `bp` (blueprint) | `{portals:[this one], …}` | `wsy/main` = `{items:[items in the blueprint], bps:[that blueprint]}`, `wsy/{itemId}` for each |
 | `sheet` (Drawing sheet) | `{portals:[this one], …}` | `wsd/main` = `{sheets:[that sheet]}`, `wsd/{ref}` |
+| `note` (Notebook page) | `{portals:[this one], …}` | `wsn/main` = `{books:[{id,name,pages:[that page]}], quick:[]}`, `wsn/{ref}` |
 
-If the token doesn't exist → `ws/meta` with `portals: []` (the page shows "This link does not work"). If `on:false` → return the portal with `on:false` and nothing else (page shows "This portal is off"). Tokens are 24 random chars; "Make a new link" in the app replaces the token, so the old one dies at once.
+If the token doesn't exist → `ws/meta` with `portals: []` (the page shows "This link does not work"). If `on:false` → return the portal with `on:false` and nothing else (page shows "This portal is off"). Portal links use the server's own address (the app takes `location.origin` when it runs on the server). Tokens are 24 random chars; "Make a new link" in the app replaces the token, so the old one dies at once.
 
 Files in a portal: allow `GET /_blob/{id}` to a portal visitor only for asset ids that appear in the documents that portal returns (scan them for `"aid"`, `"pa"` and `"parts"` values; cache the set per portal for 5 minutes).
 

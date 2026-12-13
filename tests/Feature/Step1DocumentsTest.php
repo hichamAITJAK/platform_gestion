@@ -288,6 +288,6 @@ class Step1DocumentsTest extends TestCase
         $this->putJson('/api/docs/wst/main', ['data' => ['items' => []]])->assertStatus(403);
         $this->deleteJson('/api/docs/wst/main')->assertStatus(403);
         $this->postJson('/api/assets', [])->assertStatus(403);
-        $this->getJson('/api/me')->assertExactJson(['id' => 'u1', 'mid' => 'u1', 'name' => 'Omar', 'role' => 'manager', 'ro' => []]);
+        $this->getJson('/api/me')->assertExactJson(['id' => 'u1', 'mid' => 'u1', 'name' => 'Omar', 'role' => 'manager']);
     }
 }
