@@ -368,15 +368,20 @@ a.row:hover{background:#FAFBFC}
 .pop:not(.lpop) button.dan{color:var(--danger)}.pop:not(.lpop) button.dan svg{color:var(--danger)}
 .pop hr{border:0;border-top:1px solid var(--border);margin:6px 0}
 .pop .lab{font-size:var(--t-xs);color:var(--muted);font-weight:600;padding:6px 10px 4px}
-/* SERVER: Finance "Added by" list drawn like the app's menus (.pop) instead of the Windows list; Chrome/Edge only, other browsers keep their normal list */
+/* SERVER: lists (select.in) drawn like the app's menus (.pop) instead of the Windows list, at Karim's request; Chrome/Edge only, other browsers keep their normal list. Lists with "multiple" stay as they are. */
 @supports (appearance:base-select){
-#fnwho,#fnwho::picker(select){appearance:base-select}
-#fnwho{align-items:center}#fnwho::picker-icon{display:none}
-#fnwho::picker(select){background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--sh-pop);padding:6px;margin-top:4px}
-#fnwho option{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:var(--r-sm);font-size:var(--t-sm);font-weight:500;color:var(--text);cursor:pointer}
-#fnwho option:hover,#fnwho option:focus-visible{background:var(--hover);outline:none}
-#fnwho option:checked{background:var(--accent-t);color:var(--accent-fg)}
-#fnwho option::checkmark{order:1;margin-left:auto;color:var(--accent)}
+select.in:not([multiple]),select.in:not([multiple])::picker(select){appearance:base-select}
+select.in:not([multiple]){align-items:center;white-space:nowrap}
+select.in:not([multiple])::picker-icon{display:none}
+select.in:not([multiple])::picker(select){background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--sh-pop);padding:6px;margin-block:4px;max-height:min(340px,70vh);overflow:auto}
+select.in:not([multiple]) optgroup{font-size:var(--t-xs);color:var(--muted);font-weight:600;padding:6px 0 0}
+select.in:not([multiple]) optgroup+optgroup{border-top:1px solid var(--border);margin-top:6px}
+select.in:not([multiple]) option{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:var(--r-sm);font-size:var(--t-sm);font-weight:500;color:var(--text);cursor:pointer;white-space:nowrap}
+select.in:not([multiple]) option:hover,select.in:not([multiple]) option:focus-visible{background:var(--hover);outline:none}
+select.in:not([multiple]) option:checked{background:var(--accent-t);color:var(--accent-fg)}
+select.in:not([multiple]) option:disabled{color:var(--muted);background:none;cursor:default}
+select.in:not([multiple]) option::checkmark{order:1;margin-left:auto;color:var(--accent)}
+}
 }
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--text);color:#fff;padding:10px 16px;border-radius:var(--r);font-size:var(--t-sm);font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:120;box-shadow:var(--sh-pop);display:flex;gap:12px;align-items:center}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
