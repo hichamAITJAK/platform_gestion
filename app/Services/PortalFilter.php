@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * What a portal visitor (public link /portal/{token}, no account) may read — docs/04 "Portals",
  * the same as portal_view() in reference-server/mock_server.py. Read-only, always filtered here.
+ * One exception (Karim, 14 Dec 2026): a note portal Karim made editable (portals[].edit === true) lets the
+ * visitor save that one note, as a guest — see mayEdit() and GuestNote.
  *
  * kinds: project (its pages), board (a general vision board and its extra sheets), lib (a library item),
  *        bp (a blueprint and its items), sheet (a Drawing sheet), note (a Notebook page, wsn/<id>).
@@ -95,6 +97,19 @@ class PortalFilter
         return $out;
     }
 
+    /**
+     * May a visitor of this portal save this document? Only the note of a note portal that is on and that
+     * Karim made editable (edit === true), and only while that page still exists in the Notebook.
+     */
+    public function mayEdit(string $token, string $path): bool
+    {
+        $p = $this->resolve($token);
+        $x = $p['portal'];
+
+        return $x !== null && ($x->kind ?? null) === 'note' && ($x->edit ?? null) === true
+            && is_string($x->ref ?? null) && $path === 'wsn/'.$x->ref && isset($p['allowed'][$path]);
+    }
+
     /** May a visitor of this portal open this file? Only files used by what the portal shows. */
     public function mayServe(string $token, string $id): bool
     {
@@ -129,7 +144,7 @@ class PortalFilter
     {
         $empty = ['v' => 3, 'cats' => [], 'biz' => [], 'projects' => [], 'trash' => [], 'team' => ['members' => []]];
         $metaDoc = $this->store->get('ws/meta');
-        $p = ['meta' => null, 'metaVersion' => $metaDoc['version'], 'allowed' => [], 'special' => []];
+        $p = ['meta' => null, 'metaVersion' => $metaDoc['version'], 'allowed' => [], 'special' => [], 'portal' => null];
 
         $x = null;
         $meta = null;
@@ -151,6 +166,7 @@ class PortalFilter
 
         $m = $empty + ['portals' => [$x], 'portalBase' => $meta->portalBase ?? null];
         if (! empty($x->on)) {
+            $p['portal'] = $x;
             $ref = $x->ref ?? null;
             switch ($x->kind ?? null) {
                 case 'project':

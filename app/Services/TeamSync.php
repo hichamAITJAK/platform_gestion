@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
  * - members[].fin is copied into manager_finance_access (the Finances businesses of each team user, A):
  *   fin.all (managers only) = every business, otherwise fin.spaces (an old fin.view counts too).
  *   can_edit is no longer used (always 1): the role decides what they may change.
+ *   fin.personal === true (managers only) adds a row with space_id "personal": Karim's Personal expenses.
  *
  * Runs after every save of ws/meta by Karim, after an import, and from `php artisan workspace:team-sync`.
  */
@@ -119,6 +120,10 @@ class TeamSync
                     foreach (ManagerFilter::memberSpaces($m, $role, []) as $s) {
                         $access[] = [$user->id, 0, $s, 1];
                     }
+                }
+                // Personal expenses shared with a manager (fin.personal, managers only — 14 Dec 2026).
+                if (is_object($fin) && ($fin->personal ?? null) === true && $role === 'manager') {
+                    $access[] = [$user->id, 0, ManagerFilter::PERSONAL, 1];
                 }
                 if ($new && $inviteNew && count($access) > $before) {
                     $toInvite[$user->id] = $user;

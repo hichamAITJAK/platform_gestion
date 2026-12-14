@@ -51,7 +51,8 @@ Karim and his managers can add entries to the same `wsg/y{YYYY}` document at the
 - **Partner: only looks.** He reads the entries of his businesses; nothing he sends is saved (wsg/main and wsg/y{YYYY} stay as they are).
 - **Karim** can also add an entry `for` a partner (no `by`: added by Karim). The row shows "<partner> · added by <who>".
 - A team user's `wsg/main` gets `people: [{id,name,role,spaces}]` (team members with a business in A, only those businesses), built on each read, never stored.
-- `<meta name="ws-user">` for a team user: `{"id","mid","name","role"}` (no `ro`).
+- `<meta name="ws-user">` for a team user: `{"id","mid","name","role"}` (no `ro`), plus `"per":true` for a manager who was given Personal expenses.
+- **Personal expenses (14 Dec 2026):** Karim can share them with a **manager** (tick "Personal expenses" in the user window → `fin.personal: true`). Then `"personal"` is in A: the manager sees, adds, changes and deletes the entries with `s:"personal"` (always `for:"owner"`). Stored as a `manager_finance_access` row with `space_id = "personal"`. Never for a partner. Debt is never shared.
 
 ## Portals (public read-only links)
 `ws/meta.portals[]`: `{token, kind, ref, on}`. A visitor of `/portal/{token}` may read:
@@ -70,6 +71,8 @@ If the token doesn't exist → `ws/meta` with `portals: []` (the page shows "Thi
 Files in a portal: allow `GET /_blob/{id}` to a portal visitor only for asset ids that appear in the documents that portal returns (scan them for `"aid"`, `"pa"` and `"parts"` values; cache the set per portal for 5 minutes).
 
 `X-Robots-Tag: noindex, nofollow` on portal pages and their API.
+
+**Editable note portal (14 Dec 2026).** A `note` portal with `edit: true` (exactly `true`) and `on: true` lets the visitor save that one note: `PUT /api/portal/{token}/docs/wsn/{ref}` with `{"data":{"blocks":[…]}}` (2 MB max, 60 saves a minute per address, its own limit). Every other portal and path → `403 read_only`. The visitor has no account: the save is "as a guest" (`document_audit.user_id` empty, the previous note kept 30 days). The server rebuilds the note (`app/Services/GuestNote.php`): unchanged blocks stay as they were; in a changed or new block only text, html, done, fold, ind, align, tone, divider line and table cells are taken, each checked; html keeps only `<b> <i> <u> <s> <br>` and `<span style>` with colours, font and size (no script can be saved). Pictures, Inbox marks and other keys keep Karim's values; a new picture is dropped. The other keys of the note document stay Karim's.
 
 ## Logins vault (`wsl/main`)
 Encrypted in the browser (AES-GCM-256, key from the master password with PBKDF2-SHA256, 310,000 rounds). The server only stores the blob `{v,salt,iter,iv,ct,created,updated}`. Never log it, never read it, never send it to managers or portals. A forgotten master password cannot be recovered — by design.

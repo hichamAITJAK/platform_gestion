@@ -50,6 +50,11 @@ class User extends Authenticatable
         }
         $mid = (string) $this->member_id;
 
-        return ['id' => $mid, 'mid' => $mid, 'name' => $this->name, 'role' => $this->role === 'partner' ? 'partner' : 'manager'];
+        $me = ['id' => $mid, 'mid' => $mid, 'name' => $this->name, 'role' => $this->role === 'partner' ? 'partner' : 'manager'];
+        if (\App\Services\ManagerFilter::hasPersonal($this)) {
+            $me['per'] = true;   // Karim shared his Personal expenses with this manager (14 Dec 2026)
+        }
+
+        return $me;
     }
 }

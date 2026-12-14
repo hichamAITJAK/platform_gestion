@@ -96,7 +96,7 @@ const kicon=(pg,s=13)=>{const k=kindOf(pg);return `<span class="ki" style="backg
 const S={mode:"local",db:null,meta:null,ready:false,timer:null,last:"",inflight:false,queued:false};
 /* v109, for the server version: ME = the signed-in user from <meta name="ws-user" content='{"id":…,"name":…,"role":"owner"|"manager"}'>.
    A manager only sees Finances (the businesses given to him). PORTALV = a visitor of a public portal link (read-only). */
-const ME=(()=>{try{const m=document.querySelector('meta[name="ws-user"]');return m?JSON.parse(m.content):{role:"owner"};}catch(e){return{role:"owner"};}})(),PTNR=ME.role==="partner",MGR=ME.role==="manager"||PTNR,PORTALV=document.documentElement.dataset.portal==="1",ONSRV=!!document.querySelector('meta[name="ws-user"]')||PORTALV; /* ONSRV = running on Karim's own server */
+const ME=(()=>{try{const m=document.querySelector('meta[name="ws-user"]');return m?JSON.parse(m.content):{role:"owner"};}catch(e){return{role:"owner"};}})(),PTNR=ME.role==="partner",MGR=ME.role==="manager"||PTNR,FNPER=ME.role==="manager"&&ME.per===true/* SERVER: Karim shared his Personal expenses with this manager */,PORTALV=document.documentElement.dataset.portal==="1",ONSRV=!!document.querySelector('meta[name="ws-user"]')||PORTALV; /* ONSRV = running on Karim's own server */
 const MPATH="ws/meta", LS="kw3:";
 const blank=()=>({v:3,cats:[],biz:[],projects:[],trash:[],created:Date.now()});
 function lsGet(k){try{const v=localStorage.getItem(LS+k);return v?JSON.parse(v):null}catch(e){return null}}
@@ -157,7 +157,8 @@ function getDoc(path){
       const j=JSON.stringify(d);if(j===DS.last[path]||DS.timers[path])return;DS.last[path]=j;DS.docs[path]=d?clone(d):null;UN.base[path]=JSON.stringify(DS.docs[path]??null);onRemoteDoc(path);
     },()=>{if(first){first=false;clearTimeout(t);res(DS.docs[path]??null);}});});
 }
-function saveDoc(path,delay=500){if(PORTALV||(MGR&&!/^wsg\//.test(path)))return;unRec(path);
+let PTED=null;/* SERVER: the one note a visitor of an editable note portal may save */
+function saveDoc(path,delay=500){if((PORTALV&&path!==PTED)||(MGR&&!/^wsg\//.test(path)))return;unRec(path);
   if(S.mode==="local"){clearTimeout(DS.timers[path]);DS.timers[path]=setTimeout(()=>{DS.timers[path]=null;const v=DS.docs[path];if(v==null)lsDel("doc:"+path);else if(!lsSet("doc:"+path,v))toast("This device's storage is full or blocked");},150);return;}
   setStatus("saving","Saving…");clearTimeout(DS.timers[path]);DS.timers[path]=setTimeout(()=>flushDoc(path),delay);
 }
@@ -330,7 +331,7 @@ function go(h){if(location.hash.slice(1)===h)route();else location.hash=h;}
 addEventListener("hashchange",()=>route());
 function route(remote){
   if(!S.ready)return;unSeen("__meta");
-  if(MGR){const r=parse();if(r.a!=="finances"||!r.b||["personal","debt","compare"].includes(r.b))return go("finances/businesses");}
+  if(MGR){const r=parse();if(r.a!=="finances"||!r.b||["personal","debt","compare"].includes(r.b)&&!(r.b==="personal"&&FNPER))return go("finances/businesses");}/* SERVER: FNPER may open Personal */
   if(PORTALV&&parse().a!=="portal"){const t=(location.pathname.match(/^\/portal\/([A-Za-z0-9]{24})/)||[])[1];if(t)return go("portal/"+t);}
   const r=parse();view={a:r.a,b:r.b,c:r.a==="library"?r.c:undefined,biz:undefined,pid:null,pg:null,hist:false,btab:null};
   if(r.a==="b"){const b=M().biz.find(x=>x.id===r.b);if(!b&&r.b!=="personal"){if(!remote)return go("home");view={a:"home"};}else{view.biz=b?b.id:null;view.btab=b&&bzTabs(b).includes(r.c)?r.c:"overview";view.vb=view.btab==="vision"&&r.d||null;}}
@@ -347,7 +348,7 @@ const openSet=new Set(lsGet("open")||[]);const saveOpen=()=>lsSet("open",[...ope
 function ni(href,icon,label,{on,cnt,lead,hot}={}){return `<a class="ni${on?" on":""}" href="#${href}"${on?' aria-current="page"':""}>${lead||ic(icon)}<span class="lbl">${esc(label)}</span>${cnt!=null?`<span class="cnt${hot?" hot":""}">${cnt}</span>`:""}</a>`;}
 function renderSide(){setTimeout(bellDot,0);document.body.classList.toggle("mgr",MGR);
   if(MGR){$("#sideIn").innerHTML=`<div class="side-top"><div class="ws"><span class="ws-logo">${esc(initials(ME.name||"?"))}</span><span><b>${esc(ME.name||"Manager")}</b><small>Finances</small></span></div></div>
-     <nav class="side-scroll" aria-label="Main"><div class="nav">${ni("finances/businesses","wallet","Finances",{on:view.a==="finances"})}</div></nav>
+     <nav class="side-scroll" aria-label="Main"><div class="nav">${ni("finances/businesses","wallet","Finances",{on:view.a==="finances"&&!(FNPER&&parse().b==="personal")})}${FNPER?ni("finances/personal","user","Personal expenses",{on:view.a==="finances"&&parse().b==="personal"}):""/* SERVER: Personal for FNPER */}</div></nav>
      <div class="side-foot"><a class="ni" href="/logout">${ic("left")}<span class="lbl">Sign out</span></a></div>`;return;}
   const a=view.a;const isOn=k=>a===k;
   /* v92: the sidebar lists only the categories (and "No category" when a business has none) + Personal; a category opens its own page #c/<id> */
@@ -402,16 +403,18 @@ const ptlUrl=x=>ptlBase()+"/portal/"+x.token;
 const PTLK={project:"project",board:"vision board",lib:"library item",bp:"blueprint",sheet:"drawing sheet",note:"note"};
 function ptlTarget(x){if(!x)return null;if(x.kind==="project"){const p=proj(x.ref);return p&&!p.archived?{t:p.name,o:p}:null;}if(x.kind==="board"){const b=vbNow().boards.find(y=>y.id===x.ref&&!y.biz);return b?{t:b.title,o:b}:null;}if(x.kind==="lib"){const i=lbNow().items.find(y=>y.id===x.ref);return i?{t:i.title,o:i}:null;}if(x.kind==="bp"){const b=lbBps().find(y=>y.id===x.ref);return b?{t:b.name,o:b}:null;}if(x.kind==="sheet"){const h=dwNow().sheets.find(y=>y.id===x.ref);return h?{t:h.title,o:h}:null;}if(x.kind==="note"){const f=nbFind(x.ref);return f?{t:f.p.title,o:f.p}:null;}return null;}
 function portalDlg(kind,ref,title){
-  const dl=dialog({title:"Portal",sub:`A private link to this ${PTLK[kind]}. Whoever has the link can open “${title}” and only look: no editing, no login, no team account.`,ok:null,body:`<div id="ptlb" style="display:flex;flex-direction:column;gap:16px"></div>`});
+  const dl=dialog({title:"Portal",sub:`A private link to this ${PTLK[kind]}. Whoever has the link can open “${title}” and only look: no editing, no login, no team account.${kind==="note"?" For a note, you can let them edit it below.":""/* SERVER: editable note portal */}`,ok:null,body:`<div id="ptlb" style="display:flex;flex-direction:column;gap:16px"></div>`});
   const paint=()=>{const box=$("#ptlb",dl),x=ptlOf(kind,ref);
     if(!x){box.innerHTML=`<p class="muted" style="margin:0;font-size:var(--t-sm)">Nobody can see it from outside yet. Make a link when you want to share it.</p><button type="button" class="btn p" id="ptc" style="align-self:flex-start">${ic("link",15)}Make the portal link</button>`;
       $("#ptc",dl).onclick=()=>{ptls().push({id:uid(),token:ptlTok(),kind,ref,on:true,created:Date.now()});save();paint();renderPage();toast("Portal link ready");};return;}
     box.innerHTML=`<label class="crow ptlsw"><input type="checkbox" id="pton"${x.on?" checked":""}><span><b>${x.on?"The portal is on":"The portal is off"}</b><small>${x.on?"People with the link can open it.":"The link shows “This portal is off”."}</small></span></label>
+      ${kind==="note"?`<label class="crow ptlsw"><input type="checkbox" id="pted"${x.edit?" checked":""}><span><b>${x.edit?"Visitors can edit this note":"Visitors can only look"}</b><small>${x.edit?"They change the text and tick the to-dos, without an account. Their changes are saved as a guest.":"Tick it to let people with the link edit this note."}</small></span></label>`:""/* SERVER: editable note portal */}
       <div class="field"><span>Private link</span><div class="ltrow"><input class="in" id="ptu" readonly value="${esc(ptlUrl(x))}" aria-label="Private link"><button type="button" class="btn g sm" id="ptcp">${ic("copy",14)}Copy</button></div></div>
       ${ONSRV?"":`<div class="note-b">${ic("info",15)}<span>This link works on your own server (${esc(ptlBase().replace(/^https?:\/\//,""))}). Here on Claude, open the preview to see exactly what they will see.</span></div>`}
       <div style="display:flex;gap:8px;flex-wrap:wrap">${ONSRV?`<a class="btn p sm" href="${esc(ptlUrl(x))}" target="_blank" rel="noopener" id="ptopen">${ic("eye",14)}Open the link</a>`:`<a class="btn p sm" href="#portal/${x.token}" id="ptpv">${ic("eye",14)}Open the preview</a>`}<button type="button" class="btn g sm" id="ptnew">${ic("repeat",14)}Make a new link</button><button type="button" class="btn g sm" id="ptdel" style="color:var(--danger)">${ic("trash",14)}Delete the portal</button></div>
       ${ONSRV?"":`<label class="field"><span>Your portal address</span><input class="in" id="ptbase" placeholder="${PTLDOM}" value="${esc(ptlBase())}"><small>The address of your server, used for every portal link. On your server it is filled in by itself.</small></label>`}`;
     $("#pton",dl).onchange=e=>{x.on=e.target.checked;save();paint();renderPage();toast(x.on?"Portal on":"Portal off");};
+    const pe=$("#pted",dl);if(pe)pe.onchange=e=>{if(e.target.checked)x.edit=true;else delete x.edit;save();paint();renderPage();toast(x.edit?"Visitors can edit this note":"Visitors can only look");};/* SERVER: editable note portal */
     $("#ptcp",dl).onclick=()=>copyText(ptlUrl(x),"Link");
     const pv=$("#ptpv",dl);if(pv)pv.onclick=()=>dl._close();
     $("#ptnew",dl).onclick=()=>{x.token=ptlTok();save();paint();if(view.a==="portal")history.replaceState(null,"","#portal/"+x.token);toast("New link made: the old one no longer works");};
@@ -451,9 +454,9 @@ async function pPortal(P){LEGCUR=null;await Promise.all([vbDoc(),lbDoc(),dwDoc()
       $$("[data-vbsh]",W).forEach(bt=>bt.onclick=async()=>{const sp=vbSheetPath(cur,bt.dataset.vbsh);$$(".vbsw",W).forEach(s2=>s2.classList.toggle("on",s2.contains(bt)));LEGCUR.pg.path=sp;const d2=await getDoc(sp);if(!document.contains(pbx))return;LEG.renderBoard(LEGCUR.p,LEGCUR.pg,d2&&typeof d2==="object"?d2:LEG.blank.diagram());});}
     if(!(d.notes||[]).length)$("#vbnotes",W).remove();if(!(d.todos||[]).length)$("#vbtodos",W).remove();return;}
   if(x.kind==="bp")return lbBpPortal(W,tg.o,head);
-  if(x.kind==="note"){const cur=tg.o,path=NBP(cur.id);
-    W.innerHTML=head(`<span class="ctile">${ic("book",22)}</span>`,cur.title,"Note"+(cur.updated?" · edited "+esc(ago(cur.updated).toLowerCase()):""))+`<section class="card"><div id="pbody" class="leg nbed ptlro"></div></section>`;
-    const pb=$("#pbody",W);ptlLock(pb);LEGCUR={p:{id:"_nb"},pg:{id:cur.id,path,title:cur.title},touch:()=>{}};
+  if(x.kind==="note"){const cur=tg.o,path=NBP(cur.id),ed=PORTALV&&x.edit===true;/* SERVER: editable note portal */
+    W.innerHTML=head(`<span class="ctile">${ic("book",22)}</span>`,cur.title,"Note"+(x.edit?" · "+(PORTALV?"you can edit it, changes are saved by themselves":"visitors can edit it"):"")+(cur.updated?" · edited "+esc(ago(cur.updated).toLowerCase()):""))+`<section class="card"><div id="pbody" class="leg nbed${ed?"":" ptlro"}"></div></section>`;
+    const pb=$("#pbody",W);if(ed)PTED=path;else ptlLock(pb);LEGCUR={p:{id:"_nb"},pg:{id:cur.id,path,title:cur.title},touch:()=>{}};
     const d=await getDoc(path);if(view.a!=="portal"||!document.contains(pb))return;if(!d||!Array.isArray(d.blocks)||!d.blocks.length)return msg("Nothing on this note yet","");
     LEG.renderNote(LEGCUR.p,LEGCUR.pg,d);return;}
   if(x.kind==="sheet"){const cur=tg.o,path=DWP(cur.id);
@@ -985,7 +988,7 @@ function fnEntryDlg(e,pre={}){if(PTNR)return;/* SERVER: partner = view only */
         <label class="field"><span>Entered in</span><select class="in" name="c"><option value="MAD"${v.c!=="USD"?" selected":""}>Dirham (DH)</option><option value="USD"${v.c==="USD"?" selected":""}>Dollar ($)</option></select></label></div>
       <label class="field" data-usd><span>Dollar rate: 1 $ in dirhams</span><input class="in" name="r" inputmode="decimal" autocomplete="off" value="${esc(String(v.r>0?v.r:D.rate))}"><small id="fnconv"></small></label>
       <div class="frow"><label class="field"><span>Date</span><input class="in" type="date" name="d" value="${esc(v.d)}"></label>
-        <label class="field"><span>Business</span><select class="in" name="s">${fnSpaceOpts(v.s)}${MGR?"":`<option value="personal"${v.s==="personal"?" selected":""}>Personal expenses</option>`}</select></label></div>
+        <label class="field"><span>Business</span><select class="in" name="s">${fnSpaceOpts(v.s)}${MGR&&!FNPER/* SERVER */?"":`<option value="personal"${v.s==="personal"?" selected":""}>Personal expenses</option>`}</select></label></div>
       <label class="field" data-prj><span>Project</span><select class="in" name="p"></select></label>${FNFOR?`
       <label class="field" data-for><span>For</span><select class="in" name="fo"></select><small>Who this entry belongs to: ${esc(OWNER)} or a partner of this business.</small></label>`:""}
       <label class="field"><span>What is it</span><input class="in" name="l" maxlength="80" list="fnlabels" autocomplete="off" value="${esc(v.l||"")}"><datalist id="fnlabels"></datalist></label>
@@ -1192,7 +1195,7 @@ function fnBizCard(sp,t){return `<a class="card fnbc" href="#finances/${sp.id}">
 /* manager mode: businesses where this user is only a partner (can only look) */
 const FNRO=sid=>MGR&&(ME.ro||[]).includes(sid);
 const FNRW=()=>fnNow().spaces.filter(s=>!FNRO(s.id));
-function fnTwo(P,L,sc,pre){const per=sc.t==="personal",D=fnNow(),ALL=fnAll(),find=id=>ALL.find(e=>e.id===id),ro=PTNR||MGR&&(sc.s?FNRO(sc.s.id):!FNRW().length);/* SERVER: PTNR = view only */
+function fnTwo(P,L,sc,pre){const per=sc.t==="personal",D=fnNow(),ALL=fnAll(),find=id=>ALL.find(e=>e.id===id),ro=PTNR||MGR&&(per?!FNPER:sc.s?FNRO(sc.s.id):!FNRW().length);/* SERVER: PTNR = view only; FNPER edits Personal */
   const box=$("#fn2",P),paint=()=>{const q=FNF.q.trim().toLowerCase(),nm=x=>D.spaces.flatMap(s=>s.id===x.s?[s.name,...s.projects.filter(y=>y.id===x.p).map(y=>y.name)]:[]).join(" ");
     const F=L.filter(e=>(!FNF.who||fnByKey(e)===FNF.who)&&(!q||[e.l,e.n,nm(e),String(e.a)].some(x=>(x||"").toLowerCase().includes(q)))).sort((x,y)=>x.d<y.d?1:x.d>y.d?-1:(y.t||0)-(x.t||0));
     const side=(k,title)=>{const S=F.filter(e=>e.k===k),tot=S.reduce((x,e)=>x+fnDH(e),0),n=FNF["n"+k]||40;
@@ -1274,8 +1277,8 @@ async function pFinances(P){
       :[{label:"Rename project",icon:"edit",run:()=>fnProjDlg(s0,sc.p)},"-",{label:"Delete project",icon:"trash",danger:true,run:()=>fnProjDel(s0,sc.p)}];}
   else if(sc.t==="compare"){html=head(`<span class="ctile" style="background:#E0F2FE;color:#0369A1">${ic("chart",22)}</span>`,"Compare & analyse","Choose what to look at and two periods. Everything is put side by side.",false,"")+`<div id="fncmp"></div>`;}
   else if(sc.t==="personal"){L=PER.filter(e=>e.s==="personal");const T=fnSum(L),BS=sum(e=>ids.has(e.s));pre={s:"personal",k:"out"};
-    html=head(`<span class="ctile" style="background:#E2E8F0;color:#334155">${ic("user",22)}</span>`,"Personal expenses","What you spend for yourself. It is not counted in the profit of your businesses.",false,addB)
-      +bar+`<div class="grid sfstats">${[stat("Personal expenses",fnBig(T.out),"user",cnt(T.n),"#E2E8F0","#334155"),stat("Profit of your businesses",fnBig(BS.net),"wallet","same period","#E5EFFD","#0A4FB8"),stat("Left after personal",fnBig(BS.net-T.out),"tick","profit − personal expenses","#E3F7EC","#15803D")].join("")}</div>`+entries;}
+    html=head(`<span class="ctile" style="background:#E2E8F0;color:#334155">${ic("user",22)}</span>`,"Personal expenses",MGR?"Karim’s personal expenses, shared with you. They are not counted in the profit of the businesses.":"What you spend for yourself. It is not counted in the profit of your businesses.",false,addB)
+      +bar+`<div class="grid sfstats">${[stat("Personal expenses",fnBig(T.out),"user",cnt(T.n),"#E2E8F0","#334155"),...(MGR?[]:[stat("Profit of your businesses",fnBig(BS.net),"wallet","same period","#E5EFFD","#0A4FB8"),stat("Left after personal",fnBig(BS.net-T.out),"tick","profit − personal expenses","#E3F7EC","#15803D")])].join("")/* SERVER: a manager sees only the Personal card */}</div>`+entries;}
   else if(sc.t==="debt"){const DL=D.debts.slice().sort((x,y)=>(fnLeft(x)>0?0:1)-(fnLeft(y)>0?0:1)||(x.d<y.d?1:-1)),DT=fnDebtTot(D.debts);
     html=head(`<span class="ctile" style="background:#FDECEB;color:#C2302A">${ic("card",22)}</span>`,"Debt","The money you owe. Pay back part of it whenever you can: it is taken off what is left.",false,`<button type="button" class="btn p" id="fnnd">${ic("plus",15)}New debt</button>`)
       +`<div class="grid sfstats" style="margin-top:24px">${[stat("Left to pay",fnBig(DT.l),"card",D.debts.filter(d=>fnLeft(d)>0).length+" open","#FDECEB","#C2302A"),stat("Paid back",fnBig(DT.p),"tick","so far","#E3F7EC","#15803D"),stat("Borrowed",fnBig(DT.b),"wallet",D.debts.length+" debt"+(D.debts.length===1?"":"s"),"#E5EFFD","#0A4FB8")].join("")}</div>
@@ -1289,7 +1292,7 @@ async function pFinances(P){
   if(q("#fnadd"))q("#fnadd").onclick=()=>fnEntryDlg(null,pre);
   if(q("#fnnew"))q("#fnnew").onclick=e=>menu(e.currentTarget,[{label:"New category",icon:"layers",run:()=>fnCatDlg()},{label:"New business",icon:"folder",run:()=>fnSpaceDlg()}]);
   if(q("#fnshare"))q("#fnshare").onclick=()=>fnShareDlg(sc.s);
-  if(PTNR||MGR&&(((sc.t==="space"||sc.t==="project")&&FNRO(sc.s.id))||!FNRW().length)){/* SERVER: PTNR = view only */const a=q("#fnadd");if(a)a.remove();$$("[data-fnpm]",P).forEach(x=>x.remove());}
+  if(PTNR||MGR&&(((sc.t==="space"||sc.t==="project")&&FNRO(sc.s.id))||(sc.t==="personal"?!FNPER:!FNRW().length))){/* SERVER: PTNR = view only; FNPER adds on Personal */const a=q("#fnadd");if(a)a.remove();$$("[data-fnpm]",P).forEach(x=>x.remove());}
   if(q("#fnpch"))fnPosChart(q("#fnpch"),fnPosition());if(SCH&&q("#fnsch"))fnPosChart(q("#fnsch"),{...SCH[0],label:"Profit"});
   const ff=q("#fnfrom"),ft=q("#fnto");if(ff){const ch=()=>{const a=ff.value,b=ft.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(a)||!/^\d{4}-\d{2}-\d{2}$/.test(b))return;if(a>b){toast("The start must be before the end");return;}FNV.from=a;FNV.to=b;re();};ff.onchange=ft.onchange=ch;}
   if(more&&q("#fnmore"))q("#fnmore").onclick=e=>menu(e.currentTarget,more);
@@ -2214,16 +2217,17 @@ function evOcc(a,b){const out=[];calNow().events.forEach(e=>{if(!e.start)return;
   return out;}
 const calOcc=(a,b)=>evOcc(a,b).filter(o=>!CAV.biz||o.e.biz===CAV.biz);
 /* to-dos of the general vision boards (they live in the board doc) that have a date */
-const calVbTodos=()=>vbScope(null).flatMap(b=>{const d=DS.docs[VBP(b.id)];return((d&&d.todos)||[]).filter(t=>t.due&&!t.done&&(t.text||"").trim()).map(t=>({id:t.id,text:t.text,due:t.due,vb:b.id,vbt:b.title}));});
-function calDay(s,occ){const k=o=>o.e.t1&&o.en===o.s?o.e.t1:"";return{ev:occ.filter(o=>o.s<=s&&o.en>=s).sort((x,y)=>k(x)<k(y)?-1:k(x)>k(y)?1:0),td:CAV.todos?[...todosNow().filter(t=>t.due===s&&!t.done&&(!CAV.biz||t.biz===CAV.biz)),...(CAV.biz?[]:calVbTodos().filter(t=>t.due===s))]:[]};}
-function evChip(o,showT=true){const e=o.e,b=evBiz(e);return `<button type="button" class="cchip" data-ev="${e.id}" data-occ="${o.s}" style="${b?bvars(b.color):""}" title="${esc(e.title)}">${showT&&e.t1&&o.en===o.s?`<time>${e.t1}</time>`:""}<span>${esc(e.title)}</span></button>`;}
-const tdChip=t=>t.vb?`<button type="button" class="cchip ctd" data-cvb="${t.vb}" title="To-do on the vision board “${esc(t.vbt)}”: ${esc(t.text)}">${ic("spark",12)}<span>${esc(t.text)}</span></button>`:`<button type="button" class="cchip ctd" data-ctd="${t.id}" title="To-do: ${esc(t.text)}">${ic("check",12)}<span>${esc(t.text)}</span></button>`;
-const vbTdRow=t=>`<div class="row td"><span class="ltile ctdt">${ic("spark",16)}</span><span class="tx"><button type="button" class="tdt" data-cvb="${t.vb}">${esc(t.text)}</button><span class="tdm"><span class="badge ctdb">To-do · vision board “${esc(t.vbt)}”</span></span></span></div>`;
-function evRow(o,opt={}){const e=o.e,b=evBiz(e),ps=[],mt=false,st=null;
+const calVbTodos=()=>vbScope(null).flatMap(b=>{const d=DS.docs[VBP(b.id)];return((d&&d.todos)||[]).filter(t=>t.due&&(t.text||"").trim()).map(t=>({id:t.id,text:t.text,due:t.due,done:!!t.done,vb:b.id,vbt:b.title}));});/* SERVER: done to-dos stay on the calendar */
+const evDn=(e,s)=>(e.dn||[]).includes(s);/* SERVER: e.dn = the days (occurrence starts) marked done */
+function calDay(s,occ){const k=o=>o.e.t1&&o.en===o.s?o.e.t1:"";return{ev:occ.filter(o=>o.s<=s&&o.en>=s).sort((x,y)=>k(x)<k(y)?-1:k(x)>k(y)?1:0),td:CAV.todos?[...todosNow().filter(t=>t.due===s&&(!CAV.biz||t.biz===CAV.biz)),...(CAV.biz?[]:calVbTodos().filter(t=>t.due===s))]:[]};}
+function evChip(o,showT=true){const e=o.e,b=evBiz(e),dn=evDn(e,o.s);return `<button type="button" class="cchip${dn?" cdn":""}" data-ev="${e.id}" data-occ="${o.s}" style="${b?bvars(b.color):""}" title="${dn?"Done · ":""}${esc(e.title)}">${showT&&e.t1&&o.en===o.s?`<time>${e.t1}</time>`:""}<span>${esc(e.title)}</span></button>`;}
+const tdChip=t=>t.vb?`<button type="button" class="cchip ctd${t.done?" cdn":""}" data-cvb="${t.vb}" title="${t.done?"Done · ":""}To-do on the vision board “${esc(t.vbt)}”: ${esc(t.text)}">${ic("spark",12)}<span>${esc(t.text)}</span></button>`:`<button type="button" class="cchip ctd${t.done?" cdn":""}" data-ctd="${t.id}" title="${t.done?"Done · ":""}To-do: ${esc(t.text)}">${ic("check",12)}<span>${esc(t.text)}</span></button>`;
+const vbTdRow=t=>`<div class="row td"><span class="ltile ctdt">${ic("spark",16)}</span><span class="tx"><button type="button" class="tdt" data-cvb="${t.vb}">${esc(t.text)}</button><span class="tdm"><span class="badge ctdb">To-do · vision board “${esc(t.vbt)}”</span></span></span>${t.done?`<span class="ist s-ok">${ic("tick",13)}Done</span>`:""}</div>`;
+function evRow(o,opt={}){const e=o.e,b=evBiz(e),ps=[],mt=false,st=evDn(e,o.s)?["Done","ok"]:null;/* SERVER: done */
   return `<div class="row td evr"><span class="ltile"${b?` style="${bvars(b.color)};background:var(--bt);color:var(--bc);border-color:transparent"`:""}>${ic(mt?"users":"calendar",16)}</span>
     <span class="tx"><button type="button" class="tdt" data-ev="${e.id}" data-occ="${o.s}">${esc(e.title)}</button><span class="tdm"><span class="tdue">${ic("clock",13)}${opt.date?dNice(o.s)+" · ":""}${evTime(e)}</span>${b&&!opt.mini?`<span class="badge b" style="${bvars(b.color)}">${esc(b.name)}</span>`:""}${e.rep?`<span class="trep">${ic("repeat",13)}${CREPS[e.rep]}</span>`:""}</span></span>
     ${ps.length&&!opt.mini?mstack(ps,24):""}${st?`<span class="ist s-${st[1]}">${st[1]==="ok"?ic("tick",13):""}${st[0]}</span>`:""}</div>`;}
-function openEv(e,occ){eventDlg(e);}
+function openEv(e,occ){eventDlg(e,{occ});}
 function wireEv(root){$$("[data-ev]",root).forEach(x=>x.onclick=ev=>{ev.stopPropagation();const e=calNow().events.find(y=>y.id===x.dataset.ev);if(e)openEv(e,x.dataset.occ);});
   $$("[data-ctd]",root).forEach(x=>x.onclick=ev=>{ev.stopPropagation();const t=todosNow().find(y=>y.id===x.dataset.ctd);if(t)todoDlg(t);});
   $$("[data-cvb]",root).forEach(x=>x.onclick=ev=>{ev.stopPropagation();go("vision/"+x.dataset.cvb);});}
@@ -2234,7 +2238,7 @@ function evInvite(e){const D=inboxNow(),key=e.who.slice().sort().join();let th=D
 function evDelete(e){const L=calNow().events,k=L.indexOf(e);if(k<0)return;L.splice(k,1);const i=e.inb&&inboxNow().items.find(x=>x.id===e.inb);if(i){i.cancel=true;saveDoc(IN);}caSave();renderPage();
   toast("Event deleted",{label:"Undo",run:()=>{L.splice(k,0,e);if(i){delete i.cancel;saveDoc(IN);}caSave();renderPage();}});}
 function eventDlg(e,pre={}){
-  const v=e||newEv(pre),isNew=!e,hasM=false;let kind="event";
+  const v=e||newEv(pre),isNew=!e,hasM=false,occ=pre.occ||(e&&e.start);let kind="event";
   const dl=dialog({title:isNew?"New event":"Edit event",ok:isNew?"Add to calendar":"Save",
     body:`<label class="field"><span>Title</span><input class="in" name="x" maxlength="120" placeholder="e.g. Shooting day, Weekly sync" value="${esc(v.title)}"></label>
       ${hasM?`<div class="field"><span>Type</span><div class="seg" data-seg role="group" aria-label="Type">${[["event","Event"],["meeting","Meeting with people"]].map(([k,l])=>`<button type="button" data-v="${k}" class="${kind===k?"on":""}">${l}</button>`).join("")}</div></div>`:""}
@@ -2246,7 +2250,7 @@ function eventDlg(e,pre={}){
         <label class="field"><span>Business</span><select class="in" name="b"><option value="">No business</option>${bizList().map(b=>`<option value="${b.id}"${v.biz===b.id?" selected":""}>${esc(b.name)}</option>`).join("")}</select></label></div>
       <label class="field"><span>Place or link</span><input class="in" name="pl" maxlength="300" placeholder="Optional — office, Google Meet link…" value="${esc(v.place||"")}"></label>
       <label class="field"><span>Note</span><textarea class="in" name="n" maxlength="1000" placeholder="Optional details">${esc(v.note||"")}</textarea></label>
-      ${isNew?"":`<button type="button" class="btn g sm" data-del style="align-self:flex-start;color:var(--danger)">${ic("trash",14)}Delete</button>`}`,
+      ${isNew?"":`<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn g sm" data-dn>${ic("tick",14)}${evDn(e,occ)?"Mark as not done":"Mark as done"}</button><button type="button" class="btn g sm" data-del style="color:var(--danger)">${ic("trash",14)}Delete</button></div>`/* SERVER: done */}`,
     onOk:s=>{const title=$("[name=x]",s).value.trim();if(!title){$("[name=x]",s).focus();toast("Give it a title");return false;}
       const start=$("[name=d]",s).value;if(!start){toast("Pick a date");return false;}
       let end=$("[name=d2]",s).value||null;if(end&&end<=start)end=null;const t1=$("[name=t1]",s).value||"",r2=$("[name=t2]",s).value||"",t2=t1&&r2&&(end||r2>t1)?r2:"";
@@ -2256,6 +2260,7 @@ function eventDlg(e,pre={}){
       else{Object.assign(e,nv);Object.keys(e.rsvp||{}).forEach(k=>{if(!who.includes(k))delete e.rsvp[k];});const i=e.inb&&inboxNow().items.find(x=>x.id===e.inb);if(i){i.text=e.title;i.meet={date:e.start,time:e.t1||""};saveDoc(IN);}}
       caSave();renderSide();renderPage();toast(isNew?"Event added":"Saved");}});
   const del=$("[data-del]",dl);if(del)del.onclick=()=>{dl._close();evDelete(e);};
+  const dn=$("[data-dn]",dl);if(dn)dn.onclick=()=>{const was=evDn(e,occ),L=(e.dn||[]).filter(x=>x!==occ);if(!was)L.push(occ);if(L.length)e.dn=L;else delete e.dn;caSave();dl._close();underDlg();toast(was?"Marked as not done":"Marked as done");};/* SERVER: done, it stays on the calendar */
 }
 function meetDlg(e,occ){
   const b=evBiz(e),dl=dialog({title:e.title,sub:evWhen(e,occ||e.start)+(e.rep?" · "+CREPS[e.rep].toLowerCase():""),ok:null,cls:"wide",body:`<div id="mbody" style="display:flex;flex-direction:column;gap:20px"></div>`});
@@ -2299,7 +2304,7 @@ function calTitle(){const d=dAt(CAV.date);if(CAV.mode==="month")return MONTHS[d.
   return A.getDate()+(A.getMonth()!==B.getMonth()?" "+MONTHS[A.getMonth()].slice(0,3):"")+" – "+B.getDate()+" "+MONTHS[B.getMonth()].slice(0,3)+" "+B.getFullYear();}
 function calPaint(){const box=$("#cbody");if(!box)return;
   box.innerHTML=`<section class="card calc"><div class="ch"><button type="button" class="ib sm" id="cprev" aria-label="Previous">${ic("left")}</button><button type="button" class="ib sm" id="cnext" aria-label="Next">${ic("right")}</button><button type="button" class="btn g sm" id="ctoday">Today</button><h2>${calTitle()}</h2>
-      <div class="r"><span class="ctogs"><span class="cks cev"></span>Events</span><label class="ctog"><input type="checkbox" id="ctd"${CAV.todos?" checked":""}><span class="cks ctdw"></span>To-dos</label>${bizList().length?`<select class="in sm" id="cbiz" aria-label="Show one business" style="width:auto"><option value="">All businesses</option>${bizList().map(b=>`<option value="${b.id}"${CAV.biz===b.id?" selected":""}>${esc(b.name)}</option>`).join("")}</select>`:""}
+      <div class="r"><span class="ctogs"><span class="cks cev"></span>Events</span><span class="ctogs"><span class="cks cdnk"></span>Done</span><label class="ctog"><input type="checkbox" id="ctd"${CAV.todos?" checked":""}><span class="cks ctdw"></span>To-dos</label>${bizList().length?`<select class="in sm" id="cbiz" aria-label="Show one business" style="width:auto"><option value="">All businesses</option>${bizList().map(b=>`<option value="${b.id}"${CAV.biz===b.id?" selected":""}>${esc(b.name)}</option>`).join("")}</select>`:""}
         <div class="seg" role="group" aria-label="View">${[["month","Month"],["week","Week"],["day","Day"],["agenda","Agenda"]].map(([k,l])=>`<button type="button" data-cm="${k}" class="${CAV.mode===k?"on":""}">${l}</button>`).join("")}</div></div></div><div id="cview"></div></section>`;
   const v=$("#cview"),step=k=>{const d=dAt(CAV.date);CAV.date=CAV.mode==="month"?dS(new Date(d.getFullYear(),d.getMonth()+k,1,12)):addD(CAV.date,k*(CAV.mode==="week"?7:CAV.mode==="day"?1:30));calPaint();};
   $("#cprev").onclick=()=>step(-1);$("#cnext").onclick=()=>step(1);$("#ctoday").onclick=()=>{CAV.date=todayS();calPaint();};
@@ -2379,7 +2384,8 @@ function todoDlg(t,pre={}){
         <label class="field"><span>Business</span><select class="in" name="b"><option value="">No business</option>${bizList().map(b=>`<option value="${b.id}"${v.biz===b.id?" selected":""}>${esc(b.name)}</option>`).join("")}</select></label></div>
       <label class="field"><span>Project</span><select class="in" name="p">${pOpts(v.biz,v.pid)}</select></label>
       <div class="field"><span>Badges</span><div class="tdbg" id="tdbg"></div></div>
-      <label class="field"><span>Note</span><textarea class="in" name="n" maxlength="600" placeholder="Optional details">${esc(v.note||"")}</textarea></label>`,
+      <label class="field"><span>Note</span><textarea class="in" name="n" maxlength="600" placeholder="Optional details">${esc(v.note||"")}</textarea></label>
+      ${t?`<button type="button" class="btn g sm" data-tdn style="align-self:flex-start">${ic("tick",14)}${t.done?"Mark as not done":"Mark as done"}</button>`:""/* SERVER: done */}`,
     onOk:s=>{const text=$("[name=x]",s).value.trim();if(!text){$("[name=x]",s).focus();toast("Write what needs to be done");return false;}
       const pid=$("[name=p]",s).value||null,p=pid?proj(pid):null;
       const nv={text,who:null,due:$("[name=d]",s).value||null,pri:$("[data-seg] .on",s).dataset.v,rep:$("[name=r]",s).value||null,biz:p?(p.biz||null):($("[name=b]",s).value||null),pid,note:$("[name=n]",s).value.trim()};
@@ -2387,6 +2393,7 @@ function todoDlg(t,pre={}){
       if(t){Object.assign(t,nv);if(!TG.tags.length)delete t.tags;}else todosNow().push({id:uid(),done:false,created:Date.now(),...nv});
       tdSave();renderPage();toast(t?"Saved":"To-do added");}});
   $$("[data-seg] button",dl).forEach(x=>x.onclick=()=>$$("[data-seg] button",dl).forEach(y=>y.classList.toggle("on",y===x)));
+  const tdn=$("[data-tdn]",dl);if(tdn)tdn.onclick=()=>{dl._close();tdToggle(t);renderPage();};/* SERVER: done */
   const bs=$("[name=b]",dl),ps=$("[name=p]",dl);bs.onchange=()=>{ps.innerHTML=pOpts(bs.value||null,null);};ps.onchange=()=>{const p=proj(ps.value);if(p&&p.biz)bs.value=p.biz;};
   /* custom badges: own text + color, up to 5; badges used on other to-dos can be added in one click */
   const TG={tags:clone((t&&t.tags)||[])},key=g=>g.x.toLowerCase()+"|"+g.c;
@@ -2451,7 +2458,7 @@ const finAcc=m=>{const f=m&&m.fin;if(!f)return{k:"none",L:[]};if(f.all&&memRole(
 /* one business for one user: "" no access · "all" every business (manager) · "in" this business */
 const finMode=(m,sid)=>{const a=finAcc(m);return a.k==="all"?"all":a.L.some(x=>x.id===sid)?"in":"";};
 function finSet(m,sid,on){if(finAcc(m).k==="all")return;const ids=finIds(m).filter(x=>x!==sid);if(on)ids.push(sid);if(ids.length)m.fin={all:false,spaces:ids};else delete m.fin;}
-function finAccCell(m){const a=finAcc(m);
+function finAccCell(m){const a=finAcc(m);if(memRole(m)!=="partner"&&m.fin&&m.fin.personal===true){const pb=`<span class="badge">${ic("user",12)}Personal</span>`,h=finAccCell({...m,fin:{...m.fin,personal:false}});return `<span class="fnacc">${a.k==="none"?"":h}${pb}</span>`;}/* SERVER: Personal badge */
   if(a.k==="some")return `<span class="fnacc">${a.L.map(x=>`<span class="badge b" style="${bvars(x.color)}">${esc(x.name)}</span>`).join("")}</span>`;
   if(a.k==="all")return `<span class="badge fnall">${ic("wallet",12)}All finances</span>`;
   if(a.k==="some")return `<span class="fnacc">${a.L.map(x=>`<span class="badge b" style="${bvars(x.color)}">${esc(x.name)}</span>`).join("")}</span>`;
@@ -2468,7 +2475,8 @@ function userDlg(m,preBiz){
       <label class="field"><span>Job title</span><input class="in" name="t" maxlength="60" placeholder="Optional — e.g. Store manager" value="${esc(m?m.title||"":"")}"></label>
       <div class="field"><span id="fsl">Finances access</span><div class="seg" data-fseg role="group" aria-label="Finances access">${[["none","No access"],["all","All finances"],["some","Some businesses"]].map(([k,l])=>`<button type="button" data-v="${k}" class="${finAcc(m).k===k||(!m&&k==="none")?"on":""}">${l}</button>`).join("")}</div>
         <div class="clist" id="fsp" style="margin-top:8px"${finAcc(m).k==="some"?"":" hidden"}>${fnNow().spaces.length?fnNow().spaces.map(x=>{const md=m&&finAcc(m).k==="some"&&finMode(m,x.id);return `<label class="crow"><input type="checkbox" name="fs" value="${x.id}"${md?" checked":""}><span class="badge b" style="${bvars(x.color)}">${esc(x.name)}</span></label>`;}).join(""):`<p class="muted" style="margin:0;font-size:var(--t-sm)">No business in Finances yet. Make them in Finances first.</p>`}</div>
-        <small>They only see Finances, and only these businesses. Your personal expenses and debt are never shown.</small></div>${ONSRV?`
+        <label class="crow" id="fper" style="margin-top:8px"><input type="checkbox" name="fper"${m&&memRole(m)!=="partner"&&m.fin&&m.fin.personal===true?" checked":""}><span class="badge">${ic("user",12)}Personal expenses</span></label>
+        <small id="fsh">They only see Finances, and only these businesses. Your personal expenses and debt are never shown.</small></div>${ONSRV?`
       <div class="field"><span>${m?"New password":"Password"}</span><div class="ltrow"><input class="in" type="password" name="pw" maxlength="100" autocomplete="new-password" placeholder="${m?"Leave empty to keep the current one":"At least 8 characters"}"><button type="button" class="btn g sm" id="pwshow">Show</button><button type="button" class="btn g sm" id="pwgen">Generate</button></div><small>You set it and give it to them. It is stored safely on your server and never shown again.</small></div>`:""}`,
     onOk:s=>{const n=$("[name=n]",s).value.trim(),e=$("[name=e]",s).value.trim().toLowerCase(),t=$("[name=t]",s).value.trim();
       if(!n){$("[name=n]",s).focus();toast("Type the person's name");return false;}
@@ -2477,12 +2485,13 @@ function userDlg(m,preBiz){
       const rl=$("[name=rl]",s).value==="partner"?"partner":"manager",biz=m?m.biz||[]:[],fk=rl==="partner"?"some":$("[data-fseg] .on",s).dataset.v,fsel=$$("[name=fs]:checked",s).map(x=>x.value);
       if(fk==="some"&&!fsel.length){toast(rl==="partner"?"Tick the businesses this partner is in":"Tick at least one business, or choose No access");return false;}
       const pwI=$("[name=pw]",s),pw=pwI?pwI.value:"";if(pwI&&(pw||!m)&&pw.length<8){pwI.focus();toast(m?"The new password needs at least 8 characters":"Set a password of at least 8 characters");return false;}
-      const fin=fk==="all"?{all:true}:fk==="some"?{all:false,spaces:fsel}:null;
+      const per=rl==="manager"&&$("[name=fper]",s).checked;/* SERVER: share Personal expenses with a manager */
+      let fin=fk==="all"?{all:true}:fk==="some"?{all:false,spaces:fsel}:null;if(per)fin=fin?{...fin,personal:true}:{all:false,spaces:[],personal:true};
       if(m){Object.assign(m,{name:n,email:e,title:t,biz,role:rl});if(fin)m.fin=fin;else delete m.fin;}else{const used=members().map(x=>x.c||0);let c=0;while(used.includes(c)&&c<MTINT.length-1)c++;members().push({id:uid(),name:n,email:e,title:t,role:rl,biz,c,...(fin?{fin}:{}),added:Date.now()});}
       save();route();const who=m||members()[members().length-1];if(pw)srvSetPw(who,pw);else toast(m?"Saved":"User created");}});
   const fd=$$(".scrim").pop();if(fd)$$("[data-fseg] button",fd).forEach(x=>x.onclick=()=>{$$("[data-fseg] button",fd).forEach(y=>y.classList.toggle("on",y===x));$("#fsp",fd).hidden=x.dataset.v!=="some";});
   if(fd){const rs=$("[name=rl]",fd),rol=()=>{const pt=rs.value==="partner";$("#rlh",fd).textContent=pt?"A partner sees all the entries of his businesses and adds his own. He can only change his own entries. A business can have several partners.":"A manager adds, edits and deletes entries in his businesses, for you or for one of their partners.";
-      $("[data-fseg]",fd).hidden=pt;$("#fsl",fd).textContent=pt?"Partner in":"Finances access";$("#fsp",fd).hidden=pt?false:$("[data-fseg] .on",fd).dataset.v!=="some";};rs.onchange=rol;rol();
+      $("[data-fseg]",fd).hidden=pt;$("#fper",fd).hidden=pt;$("#fsh",fd).textContent=pt?"They only see Finances, and only these businesses. Your personal expenses and debt are never shown.":"They only see Finances, and only these businesses. Your personal expenses only if you tick them. Your debt is never shown.";$("#fsl",fd).textContent=pt?"Partner in":"Finances access";$("#fsp",fd).hidden=pt?false:$("[data-fseg] .on",fd).dataset.v!=="some";};rs.onchange=rol;rol();
     const pi=$("[name=pw]",fd),sh=$("#pwshow",fd),gn=$("#pwgen",fd);if(pi){sh.onclick=()=>{pi.type=pi.type==="password"?"text":"password";sh.textContent=pi.type==="password"?"Show":"Hide";};
       gn.onclick=()=>{const A="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789",r=crypto.getRandomValues(new Uint32Array(14));pi.value=[...r].map(n=>A[n%A.length]).join("");pi.type="text";sh.textContent="Hide";copyText(pi.value,"Password");};}}
 }

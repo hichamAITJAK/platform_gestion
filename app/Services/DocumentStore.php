@@ -142,7 +142,8 @@ class DocumentStore
                     ]);
 
                     if (preg_match(self::YEAR_RE, $path)) {
-                        DB::table('document_versions')->insert(['path' => $path, 'version' => $version, 'data' => $json, 'created_at' => $now]);
+                        // upsert: a leftover row with this number (e.g. after a partial restore) never blocks a save
+                        DB::table('document_versions')->upsert([['path' => $path, 'version' => $version, 'data' => $json, 'created_at' => $now]], ['path', 'version'], ['data', 'created_at']);
                     }
 
                     return ['version' => $version, 'data' => $json, 'previous' => $row?->data, 'written' => true];

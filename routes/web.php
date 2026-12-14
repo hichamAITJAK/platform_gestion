@@ -52,6 +52,10 @@ Route::middleware(['throttle:portal', PortalHeaders::class])->group(function () 
     Route::get('/api/portal/{token}/docs/{path}', [PortalController::class, 'show'])->where(['token' => '[A-Za-z0-9]{24}', 'path' => '.*']);
     Route::post('/api/portal/{token}/docs/poll', [PortalController::class, 'poll'])->where('token', '[A-Za-z0-9]{24}');
 });
+// An editable note portal: the guest's saves (only that note, cleaned by GuestNote). Own limit, so typing never blocks reading.
+Route::middleware(['throttle:portal-write', PortalHeaders::class])->group(function () {
+    Route::put('/api/portal/{token}/docs/{path}', [PortalController::class, 'update'])->where(['token' => '[A-Za-z0-9]{24}', 'path' => '.*']);
+});
 
 // Uploaded files. Who may read which file is checked in the controller (404 for anyone else).
 Route::get('/_blob/{id}', [AssetController::class, 'blob'])->where('id', '[A-Za-z0-9_-]{1,64}')->middleware(ActiveAccount::class);

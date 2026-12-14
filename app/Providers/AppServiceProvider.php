@@ -26,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Public portal links: 60 requests a minute per address (docs/03), so tokens cannot be guessed.
         RateLimiter::for('portal', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
+        RateLimiter::for('portal-write', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
 
         // HTTPS only (docs/04): links made by the server (invite and password e-mails) start with https://.
         if (config('workspace.https')) {

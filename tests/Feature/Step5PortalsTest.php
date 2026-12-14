@@ -219,7 +219,7 @@ class Step5PortalsTest extends TestCase
     public function test_portals_are_read_only(): void
     {
         $base = '/api/portal/'.self::T['project'].'/docs/';
-        $this->putJson($base.'wsp/pg1', ['data' => ['items' => []]])->assertStatus(405);
+        $this->putJson($base.'wsp/pg1', ['data' => ['items' => []]])->assertStatus(403)->assertJson(['code' => 'read_only']);   // only an editable note portal saves (Dec14UpdatesTest)
         $this->deleteJson($base.'wsp/pg1')->assertStatus(405);
         $this->postJson('/api/portal/'.self::T['project'].'/assets', [])->assertNotFound();
         $this->assertSame(self::DOCS['wsp/pg1'], json_decode(app(DocumentStore::class)->get('wsp/pg1')['data'], true));

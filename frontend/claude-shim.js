@@ -8,7 +8,8 @@
    listed in docs/08-FRONTEND-CHANGES.md. */
 (() => {
   "use strict";
-  // Portal visitors open /portal/<24-char token>: read-only, only what that portal shows.
+  // Portal visitors open /portal/<24-char token>: read-only, only what that portal shows
+  // (an editable note portal may save its note: the server checks and cleans it).
   const PT = (location.pathname.match(/^\/portal\/([A-Za-z0-9]{24})\/?$/) || [])[1] || null;
   const API = PT ? "/api/portal/" + PT : "/api";
   if (PT) { document.documentElement.dataset.portal = "1"; if (location.hash !== "#portal/" + PT) history.replaceState(null, "", "#portal/" + PT); }
@@ -60,7 +61,7 @@
           return () => { s.cbs.delete(next); if (!s.cbs.size) subs.delete(path); };
         },
         async set(obj) {
-          if (PT) throw fail("read_only");
+          // In a portal the server refuses every save (403 read_only), except the note of an editable note portal.
           const s0 = subs.get(path), b0 = s0 && s0.ver != null ? s0.ver : vers.has(path) ? vers.get(path) : null;
           const r = await req("PUT", API + "/docs/" + enc(path), { data: obj, base: b0 }); // base = the version this page last had: the server merges Finances entries written by others meanwhile (docs/04)s Finances entries)
           const s = subs.get(path);

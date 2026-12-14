@@ -129,7 +129,7 @@ class V126UpdatesTest extends TestCase
         $this->assertNull($this->portal(self::BOARD, 'wsv/vb2-sZ'), "another board's sheet");
         $this->assertNull($this->portal(self::BOARD, 'wsv/vb2'));
         $this->assertNull($this->portal(self::BOARD, 'wst/main'));
-        $this->putJson('/api/portal/'.self::BOARD.'/docs/wsv/vb1-sA', ['data' => []])->assertStatus(405);
+        $this->putJson('/api/portal/'.self::BOARD.'/docs/wsv/vb1-sA', ['data' => []])->assertStatus(403);   // read-only (only an editable note portal saves)
     }
 
     public function test_karim_reads_writes_and_deletes_board_sheet_documents(): void

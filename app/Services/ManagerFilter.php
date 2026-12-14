@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  *  - A manager changes or deletes any entry in A, and adds entries for Karim or a partner.
  *  - A partner only looks (since 14 Dec 2026): his saves change nothing (DocumentController).
  *  - A server entry that lives in another business is never touched.
+ *  - Personal expenses (entries with s = "personal") are in A only for a manager Karim shared them with
+ *    (fin.personal, since 14 Dec 2026). Never for a partner; Debt is never shared.
  */
 class ManagerFilter
 {
@@ -27,17 +29,28 @@ class ManagerFilter
 
     private const ID_RE = '/^[A-Za-z0-9_-]{1,64}$/';
 
+    /** The "business id" of Personal expenses entries, and of its row in manager_finance_access. */
+    public const PERSONAL = 'personal';
+
     public function __construct(private DocumentStore $store) {}
 
     /** A: the Finances business ids this team user may see and write (recomputed on every request). */
     public function allowed(User $user): array
     {
         $rows = DB::table('manager_finance_access')->where('user_id', $user->id)->get(['all_spaces', 'space_id']);
-        if ($rows->contains(fn ($r) => (bool) $r->all_spaces)) {
-            return $this->allSpaces();
+        $A = $rows->contains(fn ($r) => (bool) $r->all_spaces) ? $this->allSpaces() : self::clean($rows->pluck('space_id')->all());
+        if ($user->role === 'manager' && $rows->contains(fn ($r) => $r->space_id === self::PERSONAL)) {
+            $A[] = self::PERSONAL;     // Karim shared his Personal expenses with this manager
         }
 
-        return self::clean($rows->pluck('space_id')->all());
+        return $A;
+    }
+
+    /** Has this manager been given Karim's Personal expenses? (shown in ws-user as "per") */
+    public static function hasPersonal(User $user): bool
+    {
+        return $user->role === 'manager'
+            && DB::table('manager_finance_access')->where('user_id', $user->id)->where('space_id', self::PERSONAL)->exists();
     }
 
     /** Every Finances business id (wsg/main.spaces[].id). */

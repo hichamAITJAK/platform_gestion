@@ -672,7 +672,9 @@ table.lbtbl th{background:#F6F7F9}
 .cchip svg{flex:none}
 .cchip.ctd{background:#FEF3C7;color:#92400E;font-weight:600}/* SERVER: simple badge like an event (no bar, no icon) */.cchip.ctd svg{display:none}
 .ctogs{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-sm);font-weight:600;color:var(--muted);margin-right:8px;white-space:nowrap}
-.cks{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.cks.cev{background:var(--accent-t);box-shadow:inset 0 0 0 1px #C9DCFA}.cks.ctdw{background:#FEF3C7;box-shadow:inset 0 0 0 1px #FCD34D}/* SERVER */
+.cks{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.cks.cev{background:var(--accent-t);box-shadow:inset 0 0 0 1px #C9DCFA}.cks.ctdw{background:#FEF3C7;box-shadow:inset 0 0 0 1px #FCD34D}
+.cks.cdnk{background:#DCFCE7;box-shadow:inset 0 0 0 1px #86EFAC}
+.cchip.cdn,.cchip.ctd.cdn{background:#DCFCE7;color:#166534;box-shadow:none}/* SERVER: done events and to-dos stay on the calendar, in green *//* SERVER */
 .ltile.ctdt{background:#FEF3C7;color:#92400E;border-color:transparent}.badge.ctdb{background:#FEF3C7;color:#92400E}
 .cmore{font-size:12px;font-weight:600;color:var(--muted);padding:0 8px;text-align:left;height:20px}
 .cmore:hover{color:var(--text)}
@@ -704,7 +706,7 @@ table.lbtbl th{background:#F6F7F9}
 .dadd{display:flex;gap:8px;margin-top:4px}
 .mfoot{display:flex;gap:8px;align-items:center;padding-top:4px}
 .srow .tx b.wrap{white-space:normal;overflow-wrap:anywhere}
-@media (max-width:760px){#cview{overflow-x:auto}.cday{min-height:64px;padding:6px 4px;align-items:center}.cmo .cchip{height:6px;padding:0;width:70%;box-shadow:none}.cmo .cchip.ctd{background:#F59E0B}.cmo .cchip>*{display:none}.cmore{display:none}.cwdn span{padding:8px 0;text-align:center}.cwk.n7{min-width:680px}.cwg{max-height:62vh}.calc .ch .r{margin-left:0;width:100%;flex-wrap:wrap}.calc .ch .seg{display:flex;flex:1 1 100%}.calc .ch .seg button{flex:1;padding:0 6px}}
+@media (max-width:760px){#cview{overflow-x:auto}.cday{min-height:64px;padding:6px 4px;align-items:center}.cmo .cchip{height:6px;padding:0;width:70%;box-shadow:none}.cmo .cchip.ctd{background:#F59E0B}.cmo .cchip.cdn,.cmo .cchip.ctd.cdn{background:#16A34A}.cmo .cchip>*{display:none}.cmore{display:none}.cwdn span{padding:8px 0;text-align:center}.cwk.n7{min-width:680px}.cwg{max-height:62vh}.calc .ch .r{margin-left:0;width:100%;flex-wrap:wrap}.calc .ch .seg{display:flex;flex:1 1 100%}.calc .ch .seg button{flex:1;padding:0 6px}}
 /* inbox */
 .hotn{min-width:20px;height:20px;padding:0 6px;border-radius:var(--r-sm);background:var(--accent);color:#fff;font-size:11.5px;font-weight:600;display:inline-grid;place-items:center;flex:none}
 .inbox{display:flex;gap:20px;align-items:flex-start}
