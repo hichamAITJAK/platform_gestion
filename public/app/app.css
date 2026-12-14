@@ -670,9 +670,9 @@ table.lbtbl th{background:#F6F7F9}
 .cchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cchip time{font-weight:500;opacity:.85;flex:none}
 .cchip svg{flex:none}
-.cchip.ctd{background:#FEF3C7;color:#92400E;font-weight:600;box-shadow:inset 3px 0 0 #F59E0B}
+.cchip.ctd{background:#FEF3C7;color:#92400E;font-weight:600}/* SERVER: simple badge like an event (no bar, no icon) */.cchip.ctd svg{display:none}
 .ctogs{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-sm);font-weight:600;color:var(--muted);margin-right:8px;white-space:nowrap}
-.cks{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.cks.cev{background:var(--accent-t);box-shadow:inset 0 0 0 1px #C9DCFA}.cks.ctdw{background:#FEF3C7;box-shadow:inset 3px 0 0 #F59E0B,inset 0 0 0 1px #FCD34D}
+.cks{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.cks.cev{background:var(--accent-t);box-shadow:inset 0 0 0 1px #C9DCFA}.cks.ctdw{background:#FEF3C7;box-shadow:inset 0 0 0 1px #FCD34D}/* SERVER */
 .ltile.ctdt{background:#FEF3C7;color:#92400E;border-color:transparent}.badge.ctdb{background:#FEF3C7;color:#92400E}
 .cmore{font-size:12px;font-weight:600;color:var(--muted);padding:0 8px;text-align:left;height:20px}
 .cmore:hover{color:var(--text)}
@@ -1101,6 +1101,7 @@ table.t th:last-child,table.t td:last-child{padding-left:0;padding-right:8px}
 /* entry author (v126) + roles (v128) */
 .fnlro{font-weight:600;color:inherit}.urole{display:inline-flex;align-items:center;gap:4px}.urole.pt{background:#EEF4FE;color:#0A4FB8}.srl{display:none}@media (max-width:760px){table.t .hrl{display:none}.srl{display:inline}}
 .fnby{display:inline-flex;align-items:center;gap:4px;margin-left:6px;white-space:nowrap}.fnby::before{content:"·";margin-right:2px}
+.fnbyadd{font-size:10.5px;opacity:.8;font-weight:500}/* SERVER */
 .fnbyi{display:inline-grid;place-items:center;min-width:16px;padding:0 3px;height:16px;border-radius:5px;background:#EEF4FE;color:#0A4FB8;font-size:9px;font-weight:700}
 /* ===== legacy tools (Block note, Phase table, Table) — v54 rules, mapped to B1 tokens ===== */
 .leg,#pop,.lpop,.fbar,.fpanel,.lcard,#dlgRoot{--fg:#16161A;--muted-fg:#5F5F6B;--muted:#F2F4F7;--border:#E7E9EE;--bg:#fff;--primary:#0A66E8;--primary-fg:#fff;--ring:#A6ABB5;--focus:#0A66E8;--danger:#C2302A;--font:var(--f);--border-2:#D9DCE2;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--side:#FAFBFC}

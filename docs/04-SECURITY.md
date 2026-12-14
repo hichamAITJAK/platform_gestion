@@ -44,6 +44,15 @@ Karim and his managers can add entries to the same `wsg/y{YYYY}` document at the
 
 `merge_entries()` in `reference-server/mock_server.py` is the reference: copy its behaviour exactly. Every other document is written by Karim alone: last save wins (as on Claude).
 
+## Team users: Manager and Partner (v128, changed 14 Dec 2026)
+- `ws/meta.team.members[].role` = `"manager"` | `"partner"` (old data without a role: partner if `fin` has only `view`). Saved in `users.role`.
+- A = the member's Finances businesses (`fin.all` = all, managers only; otherwise `fin.spaces` ∪ old `fin.view`). Read and write use A.
+- **Manager:** adds, changes and deletes any entry in A. A new entry is `for` Karim (`"owner"`) or a partner of that business (anything else → `"owner"`; on an edit an invalid `for` goes back to the old value). `by` = who added it, set by the server.
+- **Partner: only looks.** He reads the entries of his businesses; nothing he sends is saved (wsg/main and wsg/y{YYYY} stay as they are).
+- **Karim** can also add an entry `for` a partner (no `by`: added by Karim). The row shows "<partner> · added by <who>".
+- A team user's `wsg/main` gets `people: [{id,name,role,spaces}]` (team members with a business in A, only those businesses), built on each read, never stored.
+- `<meta name="ws-user">` for a team user: `{"id","mid","name","role"}` (no `ro`).
+
 ## Portals (public read-only links)
 `ws/meta.portals[]`: `{token, kind, ref, on}`. A visitor of `/portal/{token}` may read:
 

@@ -131,6 +131,12 @@ class DocumentController extends Controller
         }
         $user = $request->user();
         $role = $user->role === 'partner' ? 'partner' : 'manager';
+        if ($role === 'partner') {
+            // A partner only looks (Karim, 14 Dec 2026): whatever his browser sends, nothing is saved.
+            $doc = $this->store->get($path);
+
+            return self::doc($path, $this->filter->view($path, $doc['data'], $allowed), $doc['version']);
+        }
         $mid = (string) $user->member_id;
         $year = ManagerFilter::year($path);
 

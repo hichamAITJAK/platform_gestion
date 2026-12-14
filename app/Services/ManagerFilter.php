@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  * Entries (wsg/y{YYYY}):
  *  - "by"  = the member id of who ADDED the entry: set by the server on new entries, kept on edits.
  *  - "for" = a manager adds entries for Karim ("owner") or for a partner of that business.
- *  - A manager changes or deletes any entry in A. A partner only his own (by = him), and never sets "for".
+ *  - A manager changes or deletes any entry in A, and adds entries for Karim or a partner.
+ *  - A partner only looks (since 14 Dec 2026): his saves change nothing (DocumentController).
  *  - A server entry that lives in another business is never touched.
  */
 class ManagerFilter

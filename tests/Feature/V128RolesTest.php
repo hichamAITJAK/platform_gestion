@@ -172,10 +172,10 @@ class V128RolesTest extends TestCase
 
     public function test_a_manager_changes_and_deletes_any_entry_of_his_businesses_and_nothing_else(): void
     {
-        // Pia (partner) adds one, then Omar (manager) changes it, deletes Karim's, and tries to touch Snack and Personal.
-        $this->as('p1');
+        // Karim adds one for Pia, then Omar (manager) changes it, deletes Karim's own, and tries to touch Snack and Personal.
+        $this->actingAs($this->owner);
         [$e, $v] = $this->page();
-        $e[] = ['id' => 'pe1', 'k' => 'in', 'a' => 5, 'd' => '2026-12-06', 's' => 'fs1'];
+        $e[] = ['id' => 'pe1', 'k' => 'in', 'a' => 5, 'd' => '2026-12-06', 's' => 'fs1', 'for' => 'p1'];
         $this->save($e, $v)->assertOk();
 
         $this->as('u1');
@@ -187,7 +187,8 @@ class V128RolesTest extends TestCase
         $e['k3'] = ['s' => 'fs1', 'a' => 9] + self::K3;              // a Personal entry pulled into Faizat
         $this->save($e, $v)->assertOk();
         $s = $this->saved();
-        $this->assertSame([55, 'p1'], [$s['pe1']['a'], $s['pe1']['by']], 'changed, still added by Pia');
+        $this->assertSame([55, 'p1'], [$s['pe1']['a'], $s['pe1']['for']], 'changed, still for Pia');
+        $this->assertArrayNotHasKey('by', $s['pe1'], 'added by Karim: no by');
         $this->assertArrayNotHasKey('k1', $s);
         $this->assertSame(self::K2, $s['k2']);
         $this->assertSame(self::K3, $s['k3']);
@@ -195,54 +196,39 @@ class V128RolesTest extends TestCase
 
     // ---------- Partner ----------
 
-    public function test_a_partners_new_entry_is_his_own_and_he_can_edit_and_delete_it(): void
+    public function test_karim_adds_an_entry_for_a_partner(): void
     {
-        $this->as('p1');
+        $this->actingAs($this->owner);
         [$e, $v] = $this->page();
-        $e[] = ['id' => 'pe1', 'k' => 'in', 'a' => 5, 'd' => '2026-12-06', 's' => 'fs1', 'by' => 'u1', 'for' => 'owner'];
+        $e[] = ['id' => 'kp1', 'k' => 'in', 'a' => 70, 'd' => '2026-12-06', 's' => 'fs1', 'for' => 'p1'];
         $this->save($e, $v)->assertOk();
-        $s = $this->saved()['pe1'];
-        $this->assertSame('p1', $s['by']);
-        $this->assertArrayNotHasKey('for', $s);
-
-        [$e, $v] = $this->page();
-        $e[1]['a'] = 6;
-        $e[1]['for'] = 'p2';
-        $this->save($e, $v)->assertOk();
-        $this->assertSame([6, 'p1'], [$this->saved()['pe1']['a'], $this->saved()['pe1']['by']]);
-        $this->assertArrayNotHasKey('for', $this->saved()['pe1']);
-
-        [$e, $v] = $this->page();
-        $this->save([$e[0]], $v)->assertOk();
-        $this->assertArrayNotHasKey('pe1', $this->saved());
+        $this->assertSame('p1', $this->saved()['kp1']['for']);
+        $this->assertArrayNotHasKey('by', $this->saved()['kp1']);
+        $this->as('p1')->getJson('/api/docs/wsg/y2026')->assertJsonPath('data.entries.1.for', 'p1');
     }
 
-    public function test_a_partner_cannot_change_or_delete_anyone_elses_entry(): void
+    public function test_a_partner_only_looks_nothing_he_sends_is_saved(): void
     {
-        $this->as('p2');                                              // Pam adds one
-        [$e, $v] = $this->page();
-        $e[] = ['id' => 'pam1', 'k' => 'out', 'a' => 7, 'd' => '2026-12-07', 's' => 'fs1'];
-        $this->save($e, $v)->assertOk();
         $this->as('u1');                                              // Omar adds one for Pia
         [$e, $v] = $this->page();
         $e[] = ['id' => 'om1', 'k' => 'in', 'a' => 8, 'd' => '2026-12-07', 's' => 'fs1', 'for' => 'p1'];
         $this->save($e, $v)->assertOk();
         $before = $this->saved();
+        $version = app(DocumentStore::class)->get('wsg/y2026')['version'];
 
-        // Pia forges: changes Karim's, changes Pam's (claiming it is hers), deletes Omar's entry made for her.
+        // Pia sees the entries, but adding, changing (even the one made for her) and deleting all change nothing.
         $this->as('p1');
         [$e, $v] = $this->page();
+        $this->assertSame(['k1', 'om1'], array_column($e, 'id'));
         $e = array_column($e, null, 'id');
         $e['k1']['a'] = 1;
-        $e['pam1'] = ['a' => 1, 'by' => 'p1'] + $e['pam1'];
-        unset($e['om1']);
-        $this->save($e, $v)->assertOk();
-        $this->assertSame($before, $this->saved(), 'nothing changed');
-
-        // …also without a base, and with a base from before those entries existed.
+        $e['om1']['a'] = 1;
+        $e['new'] = ['id' => 'new', 'k' => 'in', 'a' => 5, 'd' => '2026-12-06', 's' => 'fs1'];
+        $this->save($e, $v)->assertOk()->assertJsonPath('data.entries.0.a', 1000);
+        $this->save([], $v)->assertOk();
         $this->save([self::K1], null)->assertOk();
-        $this->save([], 1)->assertOk();
-        $this->assertSame($before, $this->saved());
+        $this->assertSame($before, $this->saved(), 'nothing changed');
+        $this->assertSame($version, app(DocumentStore::class)->get('wsg/y2026')['version'], 'nothing written');
     }
 
     public function test_an_old_member_with_only_fin_view_and_no_role_acts_as_a_partner(): void
@@ -251,13 +237,12 @@ class V128RolesTest extends TestCase
         $this->get('/')->assertOk()->assertSee('&quot;role&quot;:&quot;partner&quot;', false);
         [$e, $v] = $this->page();
         $this->assertSame(['k2'], array_column($e, 'id'), 'reads Snack');
-        $e[0]['a'] = 1;                                                // Karim's: ignored
-        $e[] = ['id' => 'ol1', 'k' => 'in', 'a' => 3, 'd' => '2026-12-08', 's' => 'fs2', 'for' => 'owner'];
+        $e[0]['a'] = 1;
+        $e[] = ['id' => 'ol1', 'k' => 'in', 'a' => 3, 'd' => '2026-12-08', 's' => 'fs2'];
         $this->save($e, $v)->assertOk();
         $s = $this->saved();
         $this->assertSame(200, $s['k2']['a']);
-        $this->assertSame('o9', $s['ol1']['by']);
-        $this->assertArrayNotHasKey('for', $s['ol1']);
+        $this->assertArrayNotHasKey('ol1', $s, 'a partner only looks');
     }
 
     // ---------- wsg/main and other documents ----------
@@ -283,7 +268,7 @@ class V128RolesTest extends TestCase
         $this->putJson('/api/docs/wsg/main', ['data' => $m])->assertOk();
         $saved = json_decode(app(DocumentStore::class)->get('wsg/main')['data'], true);
         $this->assertCount(2, $saved['spaces'][0]['projects'], 'a partner changes no project');
-        $this->assertSame([2026, 2027, 2028], $saved['years'], 'only years can grow');
+        $this->assertSame([2026, 2027], $saved['years'], 'a partner changes nothing');
     }
 
     public function test_team_users_change_no_other_document(): void

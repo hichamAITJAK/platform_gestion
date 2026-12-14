@@ -681,9 +681,9 @@ table.lbtbl th{background:#F6F7F9}
 .cchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cchip time{font-weight:500;opacity:.85;flex:none}
 .cchip svg{flex:none}
-.cchip.ctd{background:#FEF3C7;color:#92400E;font-weight:600;box-shadow:inset 3px 0 0 #F59E0B}
+.cchip.ctd{background:#FEF3C7;color:#92400E;font-weight:600}/* SERVER: simple badge like an event (no bar, no icon) */.cchip.ctd svg{display:none}
 .ctogs{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-sm);font-weight:600;color:var(--muted);margin-right:8px;white-space:nowrap}
-.cks{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.cks.cev{background:var(--accent-t);box-shadow:inset 0 0 0 1px #C9DCFA}.cks.ctdw{background:#FEF3C7;box-shadow:inset 3px 0 0 #F59E0B,inset 0 0 0 1px #FCD34D}
+.cks{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.cks.cev{background:var(--accent-t);box-shadow:inset 0 0 0 1px #C9DCFA}.cks.ctdw{background:#FEF3C7;box-shadow:inset 0 0 0 1px #FCD34D}/* SERVER */
 .ltile.ctdt{background:#FEF3C7;color:#92400E;border-color:transparent}.badge.ctdb{background:#FEF3C7;color:#92400E}
 .cmore{font-size:12px;font-weight:600;color:var(--muted);padding:0 8px;text-align:left;height:20px}
 .cmore:hover{color:var(--text)}
@@ -1112,6 +1112,7 @@ table.t th:last-child,table.t td:last-child{padding-left:0;padding-right:8px}
 /* entry author (v126) + roles (v128) */
 .fnlro{font-weight:600;color:inherit}.urole{display:inline-flex;align-items:center;gap:4px}.urole.pt{background:#EEF4FE;color:#0A4FB8}.srl{display:none}@media (max-width:760px){table.t .hrl{display:none}.srl{display:inline}}
 .fnby{display:inline-flex;align-items:center;gap:4px;margin-left:6px;white-space:nowrap}.fnby::before{content:"·";margin-right:2px}
+.fnbyadd{font-size:10.5px;opacity:.8;font-weight:500}/* SERVER */
 .fnbyi{display:inline-grid;place-items:center;min-width:16px;padding:0 3px;height:16px;border-radius:5px;background:#EEF4FE;color:#0A4FB8;font-size:9px;font-weight:700}
 /* ===== legacy tools (Block note, Phase table, Table) — v54 rules, mapped to B1 tokens ===== */
 .leg,#pop,.lpop,.fbar,.fpanel,.lcard,#dlgRoot{--fg:#16161A;--muted-fg:#5F5F6B;--muted:#F2F4F7;--border:#E7E9EE;--bg:#fff;--primary:#0A66E8;--primary-fg:#fff;--ring:#A6ABB5;--focus:#0A66E8;--danger:#C2302A;--font:var(--f);--border-2:#D9DCE2;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--side:#FAFBFC}
@@ -2237,7 +2238,7 @@ function renderSide(){setTimeout(bellDot,0);document.body.classList.toggle("mgr"
      <div class="nav"><div class="nav-l">Space</div>${ni("logins","key","Logins",{on:isOn("logins")})}${ni("finances","wallet","Finances",{on:isOn("finances")})}${ni("subs","repeat","Subscriptions",{on:isOn("subs"),cnt:suDue().length||null,hot:true})}${ni("library","library","Library",{on:isOn("library")})}</div>
      <div class="nav"><div class="nav-l">Tools</div>${ni("drawing","pen","Drawing",{on:isOn("drawing")})}${ni("archive","archive","Archive",{on:isOn("archive"),cnt:M().projects.filter(p=>p.archived).length||null})}${ni("trash","trash","Trash",{on:isOn("trash"),cnt:(M().trash.length+txCount())||null})}${ni("backup","download","Backup",{on:isOn("backup")})}</div>
    </nav>
-   <div class="side-foot"><span class="sdot" id="sdot"></span><span id="stxt">${S.mode==="local"?"Saved on this device only":"Saved to your account"}</span></div>`;
+   <div class="side-foot"><span class="sdot" id="sdot"></span><span id="stxt">${S.mode==="local"?"Saved on this device only":"Saved to your account"}</span></div>${ONSRV&&!PORTALV?`<div class="side-foot"><a class="ni" href="/logout">${ic("left")}<span class="lbl">Sign out</span></a></div>`:""/* SERVER: Sign out, always at the bottom of the menu */}`;
   if(S.mode==="local")$("#sdot").classList.add("local");
   $$("[data-open]").forEach(b=>b.onclick=()=>{const k=b.dataset.open;openSet.has(k)?openSet.delete(k):openSet.add(k);saveOpen();renderSide();});
   $("#addBiz").onclick=e=>newBizMenu(e.currentTarget);const ab2=$("#addBiz2");if(ab2)ab2.onclick=()=>catDialog();
@@ -2839,11 +2840,11 @@ function fnMode(m){if(m==="custom"){if(!FNV.from){const[a,b]=fnRange();FNV.from=
 function fnScope(){const r=parse(),D=fnNow();if(r.b==="personal")return{t:"personal"};if(r.b==="debt")return{t:"debt"};if(r.b==="businesses")return{t:"bizall"};if(r.b==="compare")return{t:"compare"};if(r.b==="c"){if(r.c==="none")return{t:"none"};const c=fnCats().find(x=>x.id===r.c);return c?{t:"cat",c}:{t:"all"};}const s=r.b&&D.spaces.find(x=>x.id===r.b);if(!s)return{t:"all"};const pr=r.c&&s.projects.find(x=>x.id===r.c);return pr?{t:"project",s,p:pr}:{t:"space",s};}
 function fnPut(e,old){const y=+e.d.slice(0,4),D=fnNow();
   if(old){const oy=+old.d.slice(0,4);if(oy!==y){const L=fnYr(oy).entries,k=L.indexOf(old);if(k>=0)L.splice(k,1);saveDoc(FNY(oy));fnYr(y).entries.push(old);}Object.keys(old).forEach(k=>{if(!(k in e)&&k!=="id"&&k!=="t"&&k!=="sample"&&k!=="by"&&k!=="for")delete old[k];});Object.assign(old,e);}
-  else{if(MGR&&ME.mid&&!e.by)e.by=ME.mid;if(!FNMG)delete e.for;fnYr(y).entries.push(e);}
+  else{if(MGR&&ME.mid&&!e.by)e.by=ME.mid;if(PTNR)delete e.for;/* SERVER: was !FNMG (Karim may set for) */fnYr(y).entries.push(e);}
   if(!D.years.includes(y)){D.years.push(y);D.years.sort();fnSave();}saveDoc(FNY(y));}
 function fnDel(e){const y=+e.d.slice(0,4),L=fnYr(y).entries,k=L.indexOf(e);if(k<0)return;L.splice(k,1);saveDoc(FNY(y));renderPage();
   toast((e.k==="in"?"Income":"Charge")+" deleted",{label:"Undo",run:()=>{const M2=fnYr(y).entries;M2.splice(Math.min(k,M2.length),0,e);saveDoc(FNY(y));renderPage();}});}
-function fnEntryDlg(e,pre={}){
+function fnEntryDlg(e,pre={}){if(PTNR)return;/* SERVER: partner = view only */
   const D=fnNow(),isNew=!e,v=e?{...e}:{k:"out",a:"",c:"MAD",d:FNV.mode==="day"&&FNV.date?FNV.date:todayS(),s:D.spaces[0]?D.spaces[0].id:"personal",p:null,l:"",n:"",...pre};let k=v.s==="personal"?"out":v.k;
   const dl=dialog({title:isNew?"New entry":"Edit entry",ok:isNew?"Add":"Save",
     body:`<div class="field"><span>Type</span><div class="seg" data-seg role="group" aria-label="Type"><button type="button" data-v="in">Income</button><button type="button" data-v="out">Charge</button></div></div>
@@ -2852,7 +2853,7 @@ function fnEntryDlg(e,pre={}){
       <label class="field" data-usd><span>Dollar rate: 1 $ in dirhams</span><input class="in" name="r" inputmode="decimal" autocomplete="off" value="${esc(String(v.r>0?v.r:D.rate))}"><small id="fnconv"></small></label>
       <div class="frow"><label class="field"><span>Date</span><input class="in" type="date" name="d" value="${esc(v.d)}"></label>
         <label class="field"><span>Business</span><select class="in" name="s">${fnSpaceOpts(v.s)}${MGR?"":`<option value="personal"${v.s==="personal"?" selected":""}>Personal expenses</option>`}</select></label></div>
-      <label class="field" data-prj><span>Project</span><select class="in" name="p"></select></label>${FNMG?`
+      <label class="field" data-prj><span>Project</span><select class="in" name="p"></select></label>${FNFOR?`
       <label class="field" data-for><span>For</span><select class="in" name="fo"></select><small>Who this entry belongs to: ${esc(OWNER)} or a partner of this business.</small></label>`:""}
       <label class="field"><span>What is it</span><input class="in" name="l" maxlength="80" list="fnlabels" autocomplete="off" value="${esc(v.l||"")}"><datalist id="fnlabels"></datalist></label>
       <label class="field"><span>Note</span><input class="in" name="n" maxlength="200" autocomplete="off" placeholder="Optional" value="${esc(v.n||"")}"></label>
@@ -2863,13 +2864,14 @@ function fnEntryDlg(e,pre={}){
       if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){$("[name=d]",s).focus();toast("Choose the date");return false;}
       const nv={k:sp==="personal"?"out":k,a,c,d,s:sp,p:sp==="personal"?null:($("[name=p]",s).value||null),l:$("[name=l]",s).value.trim()};const n=$("[name=n]",s).value.trim();if(n)nv.n=n;if(c==="USD")nv.r=r;
       if(FNMG){const fo=$("[name=fo]",s);if(fo&&(isNew||e.for||fo.value!==fnByKey(e)))nv.for=fo.value||"owner";}
+      else if(FNFOR){/* SERVER: Karim: for = a partner, none = his own; an edit changes it only if he changed the list */const fo=$("[name=fo]",s),fv=fo&&fo.value||"owner";if(isNew){if(fv!=="owner")nv.for=fv;}else if(fo&&fv!==fo.dataset.v0)nv.for=fv==="owner"&&!e.by?undefined:fv;}
       if(isNew)fnPut({id:uid(),...nv,t:Date.now()});else fnPut(nv,e);
       const keep=isNew&&$("[name=keep]",s).checked;FNKEEP=!!keep;renderPage();toast(isNew?(nv.k==="in"?"Income added":"Charge added"):"Saved");
       if(keep){$("[name=a]",s).value="";$("[name=l]",s).value="";$("[name=n]",s).value="";lab();conv();$("[name=a]",s).focus();return false;}}});
   const setK=()=>{const per=$("[name=s]",dl).value==="personal";if(per)k="out";$$("[data-seg] button",dl).forEach(b=>{b.classList.toggle("on",b.dataset.v===k);b.disabled=per&&b.dataset.v==="in";});$("[name=l]",dl).placeholder=k==="in"?"e.g. Sales of the day":"e.g. usdt, payment of Maria, subscription";lab();};
   const lab=()=>{$("#fnlabels",dl).innerHTML=[...new Set(fnAll().filter(x=>x.k===k&&x.l).map(x=>x.l))].slice(-150).map(x=>`<option value="${esc(x)}">`).join("");};
   const forO=()=>{const f=$("[data-for]",dl);if(!f)return;const sel=$("[name=fo]",dl),was=sel.value||fnByKey(v),L=fnPartnersOf($("[name=s]",dl).value);
-    sel.innerHTML=`<option value="owner">${esc(OWNER)}</option>`+L.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · partner</option>`).join("");sel.value=L.some(x=>x.id===was)?was:"owner";f.style.display=L.length?"":"none";};
+    sel.innerHTML=`<option value="owner">${esc(OWNER)}</option>`+L.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · partner</option>`).join("");sel.value=L.some(x=>x.id===was)?was:"owner";if(sel.dataset.v0==null)sel.dataset.v0=sel.value;f.style.display=L.length?"":"none";};
   const prj=first=>{const sp=$("[name=s]",dl).value,s=D.spaces.find(x=>x.id===sp),box=$("[data-prj]",dl);box.style.display=s?"":"none";if(s)$("[name=p]",dl).innerHTML=`<option value="">No project (the whole business)</option>`+s.projects.map(x=>`<option value="${x.id}"${first&&v.p===x.id?" selected":""}>${esc(x.name)}</option>`).join("");};
   const conv=()=>{const usd=$("[name=c]",dl).value==="USD",a=fnAmt($("[name=a]",dl).value),r=fnAmt($("[name=r]",dl).value);$("[data-usd]",dl).style.display=usd?"":"none";$("#fnconv",dl).textContent=usd&&a>0&&r>0?"$"+fnN(a)+" = "+fnM(a*r):"Counted in dirhams with this rate. You can change it for this entry.";};
   $$("[data-seg] button",dl).forEach(b=>b.onclick=()=>{k=b.dataset.v;setK();});$("[name=s]",dl).onchange=()=>{prj();setK();forO();};$("[name=c]",dl).onchange=conv;$("[name=a]",dl).oninput=conv;$("[name=r]",dl).oninput=conv;
@@ -2903,14 +2905,15 @@ function fnBreak(L){const m=FNV.mode,rows=[],grp=f=>{const g={};L.forEach(e=>{co
 /* v128 roles: a manager adds entries FOR Karim or for a partner of that business (e.for = "owner" or the partner's member id, e.by = the manager);
    a partner's or Karim's own entries carry their own name (no "for"). The person of an entry = for || by || Karim. */
 const FNMG=MGR&&!PTNR;
+/* SERVER: Karim too can add an entry for a partner (FNFOR = Karim or a manager) */const FNFOR=!PTNR;
 const fnPeople=()=>MGR?(fnNow().people||[]):members().map(m=>({id:m.id,name:m.name,role:memRole(m),spaces:m.fin&&m.fin.all?fnNow().spaces.map(x=>x.id):finIds(m)}));
 const fnPartnersOf=sid=>fnPeople().filter(x=>x.role==="partner"&&(x.spaces||[]).includes(sid));
 const fnPName=id=>{if(!id||id==="owner")return OWNER;if(MGR&&ME.mid&&id===ME.mid)return"You";const m=member(id)||fnPeople().find(x=>x.id===id);return m?m.name:"A team user";};
 const fnBy=e=>fnPName(e.by);
 const fnByKey=e=>e.for||e.by||"owner";
-const fnCanEd=e=>!PTNR||(!!ME.mid&&e.by===ME.mid);
+/* SERVER: a partner only looks: he never adds, edits or deletes an entry */const fnCanEd=e=>!PTNR;
 function fnByTag(e){const P=fnPName(fnByKey(e)),B=fnPName(e.by),ini=P==="You"?"":`<span class="fnbyi">${esc(initials(P))}</span>`;
-  if(e.for&&e.by&&e.for!==e.by)return `<span class="fnby" title="${esc(P)} · added by ${esc(B)}">${ini}${esc(P)} · added by ${esc(B==="You"?"you":B)}</span>`;
+  if(e.for&&e.for!==(e.by||"owner"))/* SERVER: also Karim's entries for a partner; "added by" in small */return `<span class="fnby" title="${esc(P)} · added by ${esc(B)}">${ini}${esc(P)}<small class="fnbyadd">· added by ${esc(B==="You"?"you":B)}</small></span>`;
   return `<span class="fnby" title="Added by ${esc(P)}">${ini}by ${esc(P)}</span>`;}
 function fnRow(e,sc){const D=fnNow(),s=e.s==="personal"?null:D.spaces.find(x=>x.id===e.s),pr=s&&e.p&&s.projects.find(x=>x.id===e.p),usd=e.c==="USD",name=e.l||(e.k==="in"?"Income":"Charge");
   const meta=[dAt(e.d).toLocaleDateString("en-GB",{day:"numeric",month:"short",...(e.d.slice(0,4)!==todayS().slice(0,4)?{year:"numeric"}:{})}),sc.t==="all"||sc.t==="space"?(pr?pr.name:s?"No project":""):"",e.n].filter(Boolean).join(" · "),by=sc.t==="personal"?"":fnByTag(e),ed=fnCanEd(e);
@@ -3056,14 +3059,14 @@ function fnBizCard(sp,t){return `<a class="card fnbc" href="#finances/${sp.id}">
 /* manager mode: businesses where this user is only a partner (can only look) */
 const FNRO=sid=>MGR&&(ME.ro||[]).includes(sid);
 const FNRW=()=>fnNow().spaces.filter(s=>!FNRO(s.id));
-function fnTwo(P,L,sc,pre){const per=sc.t==="personal",D=fnNow(),ALL=fnAll(),find=id=>ALL.find(e=>e.id===id),ro=MGR&&(sc.s?FNRO(sc.s.id):!FNRW().length);
+function fnTwo(P,L,sc,pre){const per=sc.t==="personal",D=fnNow(),ALL=fnAll(),find=id=>ALL.find(e=>e.id===id),ro=PTNR||MGR&&(sc.s?FNRO(sc.s.id):!FNRW().length);/* SERVER: PTNR = view only */
   const box=$("#fn2",P),paint=()=>{const q=FNF.q.trim().toLowerCase(),nm=x=>D.spaces.flatMap(s=>s.id===x.s?[s.name,...s.projects.filter(y=>y.id===x.p).map(y=>y.name)]:[]).join(" ");
     const F=L.filter(e=>(!FNF.who||fnByKey(e)===FNF.who)&&(!q||[e.l,e.n,nm(e),String(e.a)].some(x=>(x||"").toLowerCase().includes(q)))).sort((x,y)=>x.d<y.d?1:x.d>y.d?-1:(y.t||0)-(x.t||0));
     const side=(k,title)=>{const S=F.filter(e=>e.k===k),tot=S.reduce((x,e)=>x+fnDH(e),0),n=FNF["n"+k]||40;
       return `<div class="fn2c ${k==="in"?"fnci":"fnco"}"><div class="fn2h"><span>${title}<small>${S.length} entr${S.length===1?"y":"ies"}</small></span><b class="${k==="in"?"fnpos":"fnneg"}">${k==="in"?"+":"−"}${fnM(tot)}</b></div>
         ${S.length?S.slice(0,n).map(e=>fnRow(e,sc)).join(""):`<div class="fn2e">${q?"No entry matches.":"Nothing in "+esc(fnLabel())+"."}</div>`}${S.length>n?`<button type="button" class="row addrow" data-more="${k}">Show ${Math.min(40,S.length-n)} more</button>`:""}
         ${ro?"":`<button type="button" class="row addrow" data-add="${k}">${ic("plus",15)}${k==="in"?"Add income":per?"Add an expense":"Add a charge"}</button>`}</div>`;};
-    $("#fnc",P).textContent=F.length;box.classList.toggle("fnro",!!ro);box.innerHTML=per?side("out","Expenses"):side("in","Income")+side("out","Charges");
+    $("#fnc",P).textContent=F.length;{/* SERVER: balance of the entries shown (person filter + search): green when +, red when − */const b=$("#fnbal",P);if(b){const T=F.reduce((x,e)=>x+(e.k==="in"?1:-1)*fnDH(e),0);b.className="hmdl fnbal "+(T>=0?"up":"down");b.innerHTML=ic(T>=0?"up":"down",13)+(T>=0?"+":"−")+fnM(Math.abs(T));}}box.classList.toggle("fnro",!!ro);box.innerHTML=per?side("out","Expenses"):side("in","Income")+side("out","Charges");
     if(ro)$$("[data-fnm]",box).forEach(x=>x.remove());
     $$("[data-fne]",box).forEach(x=>x.onclick=()=>{const e=find(x.dataset.fne);if(e&&!FNRO(e.s)&&fnCanEd(e))fnEntryDlg(e);});
     $$("[data-fnm]",box).forEach(x=>x.onclick=()=>{const e=find(x.dataset.fnm);menu(x,[{label:"Edit",icon:"edit",run:()=>fnEntryDlg(e)},{label:"Duplicate for today",icon:"copy",run:()=>{const c={...e};delete c.id;delete c.t;delete c.sample;fnEntryDlg(null,{...c,d:todayS()});}},"-",{label:"Delete",icon:"trash",danger:true,run:()=>fnDel(e)}]);});
@@ -3099,7 +3102,7 @@ async function pFinances(P){
   let SCH=null;
   const bar=`<div class="ckbar fnbar" style="margin-top:24px"><button type="button" class="ib sm" id="fnprev" aria-label="Before"${FNV.mode==="all"?" disabled":""}>${ic("left")}</button><button type="button" class="ib sm" id="fnnext" aria-label="After"${FNV.mode==="all"?" disabled":""}>${ic("right")}</button><h2>${esc(fnLabel())}</h2>${now?"":`<button type="button" class="btn g sm" id="fnnow">${nowL}</button>`}${FNV.mode==="custom"?`<span class="fnrg"><input class="in sm" type="date" id="fnfrom" aria-label="From" value="${esc(FNV.from)}"><span>to</span><input class="in sm" type="date" id="fnto" aria-label="To" value="${esc(FNV.to)}"></span>`:""}
         <div class="seg" role="group" aria-label="Period">${[["day","Day"],["month","Month"],["year","Year"],["all","All"],["custom","Custom"]].map(([k,l])=>`<button type="button" data-fnmode="${k}" class="${FNV.mode===k?"on":""}">${l}</button>`).join("")}</div></div>`;
-  const entries=`<section class="card fn2" style="margin-top:20px" aria-label="Entries"><div class="ch"><h2>${sc.t==="personal"?"Expenses":"Entries"}</h2><span class="count" id="fnc"></span><div class="r">${sc.t==="personal"?"":`<select class="in sm" id="fnwho" aria-label="Added by" style="width:auto;max-width:200px"></select>`}<input class="in sm" id="fnq" placeholder="Search" aria-label="Search the entries" style="width:170px" value="${esc(FNF.q)}"></div></div><div class="fn2g${sc.t==="personal"?" one":""}" id="fn2"></div></section>`;
+  const entries=`<section class="card fn2" style="margin-top:20px" aria-label="Entries"><div class="ch"><h2>${sc.t==="personal"?"Expenses":"Entries"}</h2><span class="count" id="fnc"></span>${sc.t==="personal"?"":`<span class="hmdl fnbal" id="fnbal" title="Income minus charges of the entries shown"></span>`/* SERVER: balance */}<div class="r">${sc.t==="personal"?"":`<select class="in sm" id="fnwho" aria-label="Added by" style="width:auto;max-width:200px"></select>`}<input class="in sm" id="fnq" placeholder="Search" aria-label="Search the entries" style="width:170px" value="${esc(FNF.q)}"></div></div><div class="fn2g${sc.t==="personal"?" one":""}" id="fn2"></div></section>`;
   const head=(lead,title,sub,more,btn)=>`<div class="ph"><div class="grow">${lead}<div style="min-width:0"><h1 class="pt">${esc(title)}</h1><p>${sub}</p></div></div>${more&&!MGR?`<button type="button" class="ib" id="fnmore" aria-label="More">${ic("dots",17)}</button>`:""}${MGR?btn.replace(/<button type="button" class="btn g" id="fnnew">[\s\S]*?<\/button>/,""):btn}</div>`;
   const addB=`<button type="button" class="btn p" id="fnadd">${ic("plus",15)}New entry</button>`;
   let html="",pre={},more=null,L=[];
@@ -3153,7 +3156,7 @@ async function pFinances(P){
   if(q("#fnadd"))q("#fnadd").onclick=()=>fnEntryDlg(null,pre);
   if(q("#fnnew"))q("#fnnew").onclick=e=>menu(e.currentTarget,[{label:"New category",icon:"layers",run:()=>fnCatDlg()},{label:"New business",icon:"folder",run:()=>fnSpaceDlg()}]);
   if(q("#fnshare"))q("#fnshare").onclick=()=>fnShareDlg(sc.s);
-  if(MGR&&(((sc.t==="space"||sc.t==="project")&&FNRO(sc.s.id))||!FNRW().length)){const a=q("#fnadd");if(a)a.remove();$$("[data-fnpm]",P).forEach(x=>x.remove());}
+  if(PTNR||MGR&&(((sc.t==="space"||sc.t==="project")&&FNRO(sc.s.id))||!FNRW().length)){/* SERVER: PTNR = view only */const a=q("#fnadd");if(a)a.remove();$$("[data-fnpm]",P).forEach(x=>x.remove());}
   if(q("#fnpch"))fnPosChart(q("#fnpch"),fnPosition());if(SCH&&q("#fnsch"))fnPosChart(q("#fnsch"),{...SCH[0],label:"Profit"});
   const ff=q("#fnfrom"),ft=q("#fnto");if(ff){const ch=()=>{const a=ff.value,b=ft.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(a)||!/^\d{4}-\d{2}-\d{2}$/.test(b))return;if(a>b){toast("The start must be before the end");return;}FNV.from=a;FNV.to=b;re();};ff.onchange=ft.onchange=ch;}
   if(more&&q("#fnmore"))q("#fnmore").onclick=e=>menu(e.currentTarget,more);
