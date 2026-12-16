@@ -17,6 +17,7 @@ const IC={
  idcard:'<rect x="2" y="5" width="20" height="14" rx="3"/><circle cx="8" cy="12" r="2"/><path d="M14 10h4M14 14h4"/>',
  clipboard:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
  key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3M15 8l2 2"/>',
+ calc:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
  wallet:'<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/><path d="M21 11h-5a2 2 0 0 0 0 4h5z"/>',
  card:'<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/>',
  coin:'<circle cx="12" cy="12" r="9"/><path d="M14.8 9.4c-.4-.9-1.5-1.5-2.8-1.5-1.6 0-2.8.8-2.8 1.9 0 2.5 5.6 1.4 5.6 4.1 0 1.1-1.2 2-2.8 2-1.4 0-2.5-.6-2.9-1.6M12 6.4v11.2"/>',
@@ -331,7 +332,7 @@ function go(h){if(location.hash.slice(1)===h)route();else location.hash=h;}
 addEventListener("hashchange",()=>route());
 function route(remote){
   if(!S.ready)return;unSeen("__meta");
-  if(MGR){const r=parse();if(r.a!=="finances"||!r.b||["personal","debt","compare"].includes(r.b)&&!(r.b==="personal"&&FNPER))return go("finances/businesses");}/* SERVER: FNPER may open Personal */
+  if(MGR){const r=parse();if(r.a!=="finances"||!r.b||["personal","debt","compare","calculator"].includes(r.b)&&!(r.b==="personal"&&FNPER))return go("finances/businesses");}/* SERVER: FNPER may open Personal */
   if(PORTALV&&parse().a!=="portal"){const t=(location.pathname.match(/^\/portal\/([A-Za-z0-9]{24})/)||[])[1];if(t)return go("portal/"+t);}
   const r=parse();view={a:r.a,b:r.b,c:r.a==="library"?r.c:undefined,biz:undefined,pid:null,pg:null,hist:false,btab:null};
   if(r.a==="b"){const b=M().biz.find(x=>x.id===r.b);if(!b&&r.b!=="personal"){if(!remote)return go("home");view={a:"home"};}else{view.biz=b?b.id:null;view.btab=b&&bzTabs(b).includes(r.c)?r.c:"overview";view.vb=view.btab==="vision"&&r.d||null;}}
@@ -372,7 +373,8 @@ function renderSide(){setTimeout(bellDot,0);document.body.classList.toggle("mgr"
      <div class="nav"><div class="nav-l">Space</div>${ni("logins","key","Logins",{on:isOn("logins")})}${ni("finances","wallet","Finances",{on:isOn("finances")})}${ni("subs","repeat","Subscriptions",{on:isOn("subs"),cnt:suDue().length||null,hot:true})}${ni("library","library","Library",{on:isOn("library")})}</div>
      <div class="nav"><div class="nav-l">Tools</div>${ni("drawing","pen","Drawing",{on:isOn("drawing")})}${ni("archive","archive","Archive",{on:isOn("archive"),cnt:M().projects.filter(p=>p.archived).length||null})}${ni("trash","trash","Trash",{on:isOn("trash"),cnt:(M().trash.length+txCount())||null})}${ni("backup","download","Backup",{on:isOn("backup")})}</div>
    </nav>
-   <div class="side-foot"><span class="sdot" id="sdot"></span><span id="stxt">${S.mode==="local"?"Saved on this device only":"Saved to your account"}</span></div>${ONSRV&&!PORTALV?`<div class="side-foot"><a class="ni" href="/logout">${ic("left")}<span class="lbl">Sign out</span></a></div>`:""/* SERVER: Sign out, always at the bottom of the menu */}`;
+   <div class="side-foot"><span class="sdot" id="sdot"></span><span id="stxt">${S.mode==="local"?"Saved on this device only":"Saved to your account"}</span></div>${ONSRV&&!PORTALV?`
+   <div class="side-foot"><a class="ni" href="/logout">${ic("left")}<span class="lbl">Sign out</span></a></div>`:""}`;
   if(S.mode==="local")$("#sdot").classList.add("local");
   $$("[data-open]").forEach(b=>b.onclick=()=>{const k=b.dataset.open;openSet.has(k)?openSet.delete(k):openSet.add(k);saveOpen();renderSide();});
   $("#addBiz").onclick=e=>newBizMenu(e.currentTarget);const ab2=$("#addBiz2");if(ab2)ab2.onclick=()=>catDialog();
@@ -973,14 +975,14 @@ function fnStep(n){const d=dAt(FNV.date),m=FNV.mode;if(m==="custom"){const k=(dD
 const fnIsNow=()=>{const t=todayS(),m=FNV.mode;return m==="all"||m==="custom"||(m==="day"?FNV.date===t:m==="month"?FNV.date.slice(0,7)===t.slice(0,7):FNV.date.slice(0,4)===t.slice(0,4));};
 function fnMode(m){if(m==="custom"){if(!FNV.from){const[a,b]=fnRange();FNV.from=a;FNV.to=b>todayS()?todayS():b;if(FNV.mode==="all"){FNV.from=todayS().slice(0,7)+"-01";FNV.to=todayS();}}FNV.mode=m;return;}if(fnIsNow())FNV.date=todayS();FNV.mode=m;}
 /* what is on screen: everything, one business, one project, or the personal charges */
-function fnScope(){const r=parse(),D=fnNow();if(r.b==="personal")return{t:"personal"};if(r.b==="debt")return{t:"debt"};if(r.b==="businesses")return{t:"bizall"};if(r.b==="compare")return{t:"compare"};if(r.b==="c"){if(r.c==="none")return{t:"none"};const c=fnCats().find(x=>x.id===r.c);return c?{t:"cat",c}:{t:"all"};}const s=r.b&&D.spaces.find(x=>x.id===r.b);if(!s)return{t:"all"};const pr=r.c&&s.projects.find(x=>x.id===r.c);return pr?{t:"project",s,p:pr}:{t:"space",s};}
+function fnScope(){const r=parse(),D=fnNow();if(r.b==="personal")return{t:"personal"};if(r.b==="debt")return{t:"debt"};if(r.b==="businesses")return{t:"bizall"};if(r.b==="compare")return{t:"compare"};if(r.b==="calculator")return{t:"calc"};if(r.b==="c"){if(r.c==="none")return{t:"none"};const c=fnCats().find(x=>x.id===r.c);return c?{t:"cat",c}:{t:"all"};}const s=r.b&&D.spaces.find(x=>x.id===r.b);if(!s)return{t:"all"};const pr=r.c&&s.projects.find(x=>x.id===r.c);return pr?{t:"project",s,p:pr}:{t:"space",s};}
 function fnPut(e,old){const y=+e.d.slice(0,4),D=fnNow();
-  if(old){const oy=+old.d.slice(0,4);if(oy!==y){const L=fnYr(oy).entries,k=L.indexOf(old);if(k>=0)L.splice(k,1);saveDoc(FNY(oy));fnYr(y).entries.push(old);}Object.keys(old).forEach(k=>{if(!(k in e)&&k!=="id"&&k!=="t"&&k!=="sample"&&k!=="by"&&k!=="for")delete old[k];});Object.assign(old,e);}
-  else{if(MGR&&ME.mid&&!e.by)e.by=ME.mid;if(PTNR)delete e.for;/* SERVER: was !FNMG (Karim may set for) */fnYr(y).entries.push(e);}
+  if(old){const oy=+old.d.slice(0,4);if(oy!==y){const L=fnYr(oy).entries,k=L.indexOf(old);if(k>=0)L.splice(k,1);saveDoc(FNY(oy));fnYr(y).entries.push(old);}Object.keys(old).forEach(k=>{if(!(k in e)&&k!=="id"&&k!=="t"&&k!=="sample"&&k!=="by"&&k!=="for")delete old[k];});if(e.for===null){delete e.for;delete old.for;}Object.assign(old,e);}
+  else{if(MGR&&ME.mid&&!e.by)e.by=ME.mid;if(PTNR||e.for==null)delete e.for;fnYr(y).entries.push(e);}
   if(!D.years.includes(y)){D.years.push(y);D.years.sort();fnSave();}saveDoc(FNY(y));}
 function fnDel(e){const y=+e.d.slice(0,4),L=fnYr(y).entries,k=L.indexOf(e);if(k<0)return;L.splice(k,1);saveDoc(FNY(y));renderPage();
   toast((e.k==="in"?"Income":"Charge")+" deleted",{label:"Undo",run:()=>{const M2=fnYr(y).entries;M2.splice(Math.min(k,M2.length),0,e);saveDoc(FNY(y));renderPage();}});}
-function fnEntryDlg(e,pre={}){if(PTNR)return;/* SERVER: partner = view only */
+function fnEntryDlg(e,pre={}){if(PTNR)return;
   const D=fnNow(),isNew=!e,v=e?{...e}:{k:"out",a:"",c:"MAD",d:FNV.mode==="day"&&FNV.date?FNV.date:todayS(),s:D.spaces[0]?D.spaces[0].id:"personal",p:null,l:"",n:"",...pre};let k=v.s==="personal"?"out":v.k;
   const dl=dialog({title:isNew?"New entry":"Edit entry",ok:isNew?"Add":"Save",
     body:`<div class="field"><span>Type</span><div class="seg" data-seg role="group" aria-label="Type"><button type="button" data-v="in">Income</button><button type="button" data-v="out">Charge</button></div></div>
@@ -989,7 +991,7 @@ function fnEntryDlg(e,pre={}){if(PTNR)return;/* SERVER: partner = view only */
       <label class="field" data-usd><span>Dollar rate: 1 $ in dirhams</span><input class="in" name="r" inputmode="decimal" autocomplete="off" value="${esc(String(v.r>0?v.r:D.rate))}"><small id="fnconv"></small></label>
       <div class="frow"><label class="field"><span>Date</span><input class="in" type="date" name="d" value="${esc(v.d)}"></label>
         <label class="field"><span>Business</span><select class="in" name="s">${fnSpaceOpts(v.s)}${MGR&&!FNPER/* SERVER */?"":`<option value="personal"${v.s==="personal"?" selected":""}>Personal expenses</option>`}</select></label></div>
-      <label class="field" data-prj><span>Project</span><select class="in" name="p"></select></label>${FNFOR?`
+      <label class="field" data-prj><span>Project</span><select class="in" name="p"></select></label>${FNMG||!MGR?`
       <label class="field" data-for><span>For</span><select class="in" name="fo"></select><small>Who this entry belongs to: ${esc(OWNER)} or a partner of this business.</small></label>`:""}
       <label class="field"><span>What is it</span><input class="in" name="l" maxlength="80" list="fnlabels" autocomplete="off" value="${esc(v.l||"")}"><datalist id="fnlabels"></datalist></label>
       <label class="field"><span>Note</span><input class="in" name="n" maxlength="200" autocomplete="off" placeholder="Optional" value="${esc(v.n||"")}"></label>
@@ -1000,14 +1002,16 @@ function fnEntryDlg(e,pre={}){if(PTNR)return;/* SERVER: partner = view only */
       if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){$("[name=d]",s).focus();toast("Choose the date");return false;}
       const nv={k:sp==="personal"?"out":k,a,c,d,s:sp,p:sp==="personal"?null:($("[name=p]",s).value||null),l:$("[name=l]",s).value.trim()};const n=$("[name=n]",s).value.trim();if(n)nv.n=n;if(c==="USD")nv.r=r;
       if(FNMG){const fo=$("[name=fo]",s);if(fo&&(isNew||e.for||fo.value!==fnByKey(e)))nv.for=fo.value||"owner";}
-      else if(FNFOR){/* SERVER: Karim: for = a partner, none = his own; an edit changes it only if he changed the list */const fo=$("[name=fo]",s),fv=fo&&fo.value||"owner";if(isNew){if(fv!=="owner")nv.for=fv;}else if(fo&&fv!==fo.dataset.v0)nv.for=fv==="owner"&&!e.by?undefined:fv;}
+      else if(!MGR){const fo=$("[name=fo]",s),fv=fo&&$("[data-for]",s).style.display!=="none"?fo.value:"owner";
+        if(isNew){if(fv!=="owner")nv.for=fv;}                                 /* Karim's own entry: no "for", never "by" */
+        else if(fo&&fv!==fo.dataset.init)nv.for=fv!=="owner"?fv:e.by?"owner":null;} /* changed only if he changed the list; null = remove */
       if(isNew)fnPut({id:uid(),...nv,t:Date.now()});else fnPut(nv,e);
       const keep=isNew&&$("[name=keep]",s).checked;FNKEEP=!!keep;renderPage();toast(isNew?(nv.k==="in"?"Income added":"Charge added"):"Saved");
       if(keep){$("[name=a]",s).value="";$("[name=l]",s).value="";$("[name=n]",s).value="";lab();conv();$("[name=a]",s).focus();return false;}}});
   const setK=()=>{const per=$("[name=s]",dl).value==="personal";if(per)k="out";$$("[data-seg] button",dl).forEach(b=>{b.classList.toggle("on",b.dataset.v===k);b.disabled=per&&b.dataset.v==="in";});$("[name=l]",dl).placeholder=k==="in"?"e.g. Sales of the day":"e.g. usdt, payment of Maria, subscription";lab();};
   const lab=()=>{$("#fnlabels",dl).innerHTML=[...new Set(fnAll().filter(x=>x.k===k&&x.l).map(x=>x.l))].slice(-150).map(x=>`<option value="${esc(x)}">`).join("");};
   const forO=()=>{const f=$("[data-for]",dl);if(!f)return;const sel=$("[name=fo]",dl),was=sel.value||fnByKey(v),L=fnPartnersOf($("[name=s]",dl).value);
-    sel.innerHTML=`<option value="owner">${esc(OWNER)}</option>`+L.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · partner</option>`).join("");sel.value=L.some(x=>x.id===was)?was:"owner";if(sel.dataset.v0==null)sel.dataset.v0=sel.value;f.style.display=L.length?"":"none";};
+    sel.innerHTML=`<option value="owner">${esc(OWNER)}</option>`+L.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · partner</option>`).join("");sel.value=L.some(x=>x.id===was)?was:"owner";if(sel.dataset.init==null)sel.dataset.init=sel.value;f.style.display=L.length?"":"none";};
   const prj=first=>{const sp=$("[name=s]",dl).value,s=D.spaces.find(x=>x.id===sp),box=$("[data-prj]",dl);box.style.display=s?"":"none";if(s)$("[name=p]",dl).innerHTML=`<option value="">No project (the whole business)</option>`+s.projects.map(x=>`<option value="${x.id}"${first&&v.p===x.id?" selected":""}>${esc(x.name)}</option>`).join("");};
   const conv=()=>{const usd=$("[name=c]",dl).value==="USD",a=fnAmt($("[name=a]",dl).value),r=fnAmt($("[name=r]",dl).value);$("[data-usd]",dl).style.display=usd?"":"none";$("#fnconv",dl).textContent=usd&&a>0&&r>0?"$"+fnN(a)+" = "+fnM(a*r):"Counted in dirhams with this rate. You can change it for this entry.";};
   $$("[data-seg] button",dl).forEach(b=>b.onclick=()=>{k=b.dataset.v;setK();});$("[name=s]",dl).onchange=()=>{prj();setK();forO();};$("[name=c]",dl).onchange=conv;$("[name=a]",dl).oninput=conv;$("[name=r]",dl).oninput=conv;
@@ -1041,15 +1045,14 @@ function fnBreak(L){const m=FNV.mode,rows=[],grp=f=>{const g={};L.forEach(e=>{co
 /* v128 roles: a manager adds entries FOR Karim or for a partner of that business (e.for = "owner" or the partner's member id, e.by = the manager);
    a partner's or Karim's own entries carry their own name (no "for"). The person of an entry = for || by || Karim. */
 const FNMG=MGR&&!PTNR;
-/* SERVER: Karim too can add an entry for a partner (FNFOR = Karim or a manager) */const FNFOR=!PTNR;
 const fnPeople=()=>MGR?(fnNow().people||[]):members().map(m=>({id:m.id,name:m.name,role:memRole(m),spaces:m.fin&&m.fin.all?fnNow().spaces.map(x=>x.id):finIds(m)}));
 const fnPartnersOf=sid=>fnPeople().filter(x=>x.role==="partner"&&(x.spaces||[]).includes(sid));
 const fnPName=id=>{if(!id||id==="owner")return OWNER;if(MGR&&ME.mid&&id===ME.mid)return"You";const m=member(id)||fnPeople().find(x=>x.id===id);return m?m.name:"A team user";};
 const fnBy=e=>fnPName(e.by);
 const fnByKey=e=>e.for||e.by||"owner";
-/* SERVER: a partner only looks: he never adds, edits or deletes an entry */const fnCanEd=e=>!PTNR;
+const fnCanEd=e=>!PTNR; /* v129: a partner can only look */
 function fnByTag(e){const P=fnPName(fnByKey(e)),B=fnPName(e.by),ini=P==="You"?"":`<span class="fnbyi">${esc(initials(P))}</span>`;
-  if(e.for&&e.for!==(e.by||"owner"))/* SERVER: also Karim's entries for a partner; "added by" in small */return `<span class="fnby" title="${esc(P)} · added by ${esc(B)}">${ini}${esc(P)}<small class="fnbyadd">· added by ${esc(B==="You"?"you":B)}</small></span>`;
+  if(e.for&&e.for!==(e.by||"owner"))return `<span class="fnby" title="${esc(P)} · added by ${esc(B)}">${ini}${esc(P)}<small> · added by ${esc(B==="You"?"you":B)}</small></span>`;
   return `<span class="fnby" title="Added by ${esc(P)}">${ini}by ${esc(P)}</span>`;}
 function fnRow(e,sc){const D=fnNow(),s=e.s==="personal"?null:D.spaces.find(x=>x.id===e.s),pr=s&&e.p&&s.projects.find(x=>x.id===e.p),usd=e.c==="USD",name=e.l||(e.k==="in"?"Income":"Charge");
   const meta=[dAt(e.d).toLocaleDateString("en-GB",{day:"numeric",month:"short",...(e.d.slice(0,4)!==todayS().slice(0,4)?{year:"numeric"}:{})}),sc.t==="all"||sc.t==="space"?(pr?pr.name:s?"No project":""):"",e.n].filter(Boolean).join(" · "),by=sc.t==="personal"?"":fnByTag(e),ed=fnCanEd(e);
@@ -1202,7 +1205,7 @@ function fnTwo(P,L,sc,pre){const per=sc.t==="personal",D=fnNow(),ALL=fnAll(),fin
       return `<div class="fn2c ${k==="in"?"fnci":"fnco"}"><div class="fn2h"><span>${title}<small>${S.length} entr${S.length===1?"y":"ies"}</small></span><b class="${k==="in"?"fnpos":"fnneg"}">${k==="in"?"+":"−"}${fnM(tot)}</b></div>
         ${S.length?S.slice(0,n).map(e=>fnRow(e,sc)).join(""):`<div class="fn2e">${q?"No entry matches.":"Nothing in "+esc(fnLabel())+"."}</div>`}${S.length>n?`<button type="button" class="row addrow" data-more="${k}">Show ${Math.min(40,S.length-n)} more</button>`:""}
         ${ro?"":`<button type="button" class="row addrow" data-add="${k}">${ic("plus",15)}${k==="in"?"Add income":per?"Add an expense":"Add a charge"}</button>`}</div>`;};
-    $("#fnc",P).textContent=F.length;{/* SERVER: balance of the entries shown (person filter + search): green when +, red when − */const b=$("#fnbal",P);if(b){const T=F.reduce((x,e)=>x+(e.k==="in"?1:-1)*fnDH(e),0);b.className="hmdl fnbal "+(T>=0?"up":"down");b.innerHTML=ic(T>=0?"up":"down",13)+(T>=0?"+":"−")+fnM(Math.abs(T));}}box.classList.toggle("fnro",!!ro);box.innerHTML=per?side("out","Expenses"):side("in","Income")+side("out","Charges");
+    $("#fnc",P).textContent=F.length;const nt=$("#fnnet",P);if(nt){const net=F.reduce((x,e)=>x+(e.k==="in"?fnDH(e):-fnDH(e)),0),up=net>=0;nt.className="hmdl "+(up?"up":"down");nt.title="Income − charges of the entries shown";nt.innerHTML=`${ic(up?"up":"down",13)}${up?"+":"−"}${fnM(Math.abs(net))}`;}box.classList.toggle("fnro",!!ro);box.innerHTML=per?side("out","Expenses"):side("in","Income")+side("out","Charges");
     if(ro)$$("[data-fnm]",box).forEach(x=>x.remove());
     $$("[data-fne]",box).forEach(x=>x.onclick=()=>{const e=find(x.dataset.fne);if(e&&!FNRO(e.s)&&fnCanEd(e))fnEntryDlg(e);});
     $$("[data-fnm]",box).forEach(x=>x.onclick=()=>{const e=find(x.dataset.fnm);menu(x,[{label:"Edit",icon:"edit",run:()=>fnEntryDlg(e)},{label:"Duplicate for today",icon:"copy",run:()=>{const c={...e};delete c.id;delete c.t;delete c.sample;fnEntryDlg(null,{...c,d:todayS()});}},"-",{label:"Delete",icon:"trash",danger:true,run:()=>fnDel(e)}]);});
@@ -1223,11 +1226,73 @@ function fnShareDlg(s0){
     body:body()+`<button type="button" class="btn g sm" id="fnshu" style="align-self:flex-start;margin-top:12px">${ic("plus",14)}New user</button>`,
     onOk:s=>{let ch=0;$$("[data-m]",s).forEach(x=>{const m=member(x.dataset.m);if(m&&finMode(m,s0.id)!==x.value){finSet(m,s0.id,x.value==="in");if(!m.role)m.role=memRole(m);ch++;}});if(ch){save();renderPage();toast("Sharing saved");}}});
   $("#fnshu",dl).onclick=()=>{dl._close();userDlg(null);};}
+/* ===== v130 Profit calculator (from the EasyFlow doc): goal-driven COD funnel, solved backwards from the delivered goal.
+   Nothing is saved: the values stay while the app is open (PCV). */
+const PCV={goal:"100",cr:"50",dr:"50",price:"",cost:"",ad:"",com:"",trig:"confirmed",fee:"",ret:"",pack:"",spoil:"",other:[{l:"",a:""}]};
+function pcCalc(v){
+  const num=x=>{const n=parseFloat(String(x==null?"":x).replace(/[\s\u00a0]/g,"").replace(",","."));return isFinite(n)?n:0;},amt=x=>Math.max(0,num(x)),rt=x=>Math.min(100,Math.max(0,num(x)))/100;
+  const G=amt(v.goal),c=rt(v.cr),r=rt(v.dr),price=amt(v.price),pc=amt(v.cost),ad=amt(v.ad),com=amt(v.com),fee=amt(v.fee),rf=amt(v.ret),pk=amt(v.pack),sp=rt(v.spoil),onDel=v.trig==="delivered";
+  const extra=(v.other||[]).reduce((x,o)=>x+amt(o.a),0),unreach=G>0&&(c===0||r===0);
+  let delivered=0,shipped=0,confirmed=0,leads=0,returned=0;
+  if(G>0&&!unreach){delivered=G;shipped=delivered/r;confirmed=shipped;leads=confirmed/c;returned=shipped-delivered;}
+  const gross=delivered*price,feeW=delivered*fee,remit=gross-feeW;
+  const adS=leads*ad,comS=(onDel?delivered:confirmed)*com,prodS=shipped*pc,rec=returned*(1-sp)*pc,packS=shipped*pk,retS=returned*rf;
+  const inv=adS+comS+packS+prodS-rec+retS,profit=remit-inv,clean=profit-extra,pct=(a,b)=>b>0?a/b*100:0;
+  let be=null;if(G>0&&c>0){const A=G*(price-fee+rf-(1-sp)*pc-(onDel?com:0)),B=G*(ad/c+(onDel?0:com)+pk+rf+sp*pc);if(A>0&&B>0&&B/A<=1)be=B/A*100;}
+  return{G,c,r,unreach,delivered,shipped,confirmed,leads,returned,gross,feeW,remit,adS,comS,prodS,rec,packS,retS,inv,profit,extra,clean,
+    margin:pct(profit,remit),cmargin:pct(clean,remit),roi:pct(profit,inv),croi:pct(clean,inv),ppd:delivered>0?profit/delivered:0,cpd:delivered>0?inv/delivered:0,be,has:inv>0||remit>0};}
+const pcM=n=>(n<0?"−":"")+Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+" DH";
+const pcN=n=>Math.ceil(n-1e-9).toLocaleString("en-US");
+const pcP=n=>(n<0?"−":"")+Math.abs(n).toFixed(1)+"%";
+function fnCalc(box){
+  const v=PCV,fld=(k,l,u,h,ph)=>`<label class="field"><span>${l}</span><div class="pcu"><input class="in" inputmode="decimal" autocomplete="off" data-pc="${k}" value="${esc(v[k])}" placeholder="${ph||"0"}">${u?`<i>${u}</i>`:""}</div>${h?`<small>${h}</small>`:""}</label>`;
+  const card=(t,i,tb,tf,body,extra="")=>`<section class="card pcc" aria-label="${esc(t)}"><div class="ch"><span class="tile" style="background:${tb};color:${tf}">${ic(i)}</span><h2>${esc(t)}</h2>${extra}</div>${body}</section>`;
+  const oth=()=>`<div class="pco">${v.other.map((o,i)=>`<div class="pcor"><input class="in" data-ol="${i}" value="${esc(o.l)}" placeholder="e.g. Rent, internet" aria-label="Charge name"><div class="pcu"><input class="in" inputmode="decimal" data-oa="${i}" value="${esc(o.a)}" placeholder="0" aria-label="Amount"><i>DH</i></div><button type="button" class="ib sm" data-orm="${i}" aria-label="Remove this charge">${ic("x")}</button></div>`).join("")}<button type="button" class="btn g sm" id="pcadd" style="margin-top:12px">${ic("plus",14)}Add a charge</button></div>`;
+  box.innerHTML=`<div class="pcg"><div class="pcl">
+    ${card("Goal","rocket","var(--accent)","#fff",`<div class="pcf c3">${fld("goal","Delivered orders","","The goal: everything is worked out from it.","100")}${fld("cr","Confirmation rate","%","Confirmed ÷ leads.","50")}${fld("dr","Delivery rate","%","Delivered ÷ shipped.","50")}</div>`)}
+    ${card("Price and product","bag","#F2F4F7","#5F5F6B",`<div class="pcf">${fld("price","Selling price","DH","What the customer pays the courier at the door.")}${fld("cost","Product cost","DH","Paid on every parcel shipped.")}</div>`)}
+    ${card("Costs","download","#F2F4F7","#5F5F6B",`<div class="pcf">${fld("ad","Ad cost per lead","DH","Paid on every lead, confirmed or not.")}
+      <label class="field"><span>Agent commission</span><div class="pccm"><div class="pcu"><input class="in" inputmode="decimal" autocomplete="off" data-pc="com" value="${esc(v.com)}" placeholder="0"><i>DH</i></div><select class="in" data-pc="trig" aria-label="Commission is paid"><option value="confirmed"${v.trig!=="delivered"?" selected":""}>per confirmed order</option><option value="delivered"${v.trig==="delivered"?" selected":""}>per delivered order</option></select></div><small>Paid per confirmed order, or only per delivered order.</small></label>
+      ${fld("fee","Delivery fee","DH","Kept by the courier on each delivered parcel.")}${fld("ret","Return fee","DH","Billed for each returned parcel.")}${fld("pack","Packaging cost","DH","Box and label, on every parcel shipped.")}${fld("spoil","Unsellable returns","%","Returned units that can't be sold again.")}</div>`)}
+    ${card("Other charges","layers","#F2F4F7","#5F5F6B",`<div id="pco">${oth()}</div>`,`<span class="count" id="pcot"></span>`)}
+  </div><div class="pcr" id="pcr" aria-live="polite"></div></div>`;
+  const res=()=>{const R0=pcCalc(v),h=R0.has,d=x=>h?x:"—",sg=n=>!h?"":n>=0?"pcpos":"pcneg",S=n=>(n>=0?"+":"")+pcM(n);
+    $("#pcot",box).textContent=R0.extra?pcM(R0.extra):"";
+    const sum=R0.unreach?`<section class="card pcsum" aria-label="Summary"><div class="lb">Investment needed</div><div class="big">—</div><p>A rate of 0% makes this goal unreachable. Enter a confirmation rate and a delivery rate above 0.</p></section>`
+      :`<section class="card pcsum" aria-label="Summary"><div class="lb">Investment needed</div><div class="big">${d(pcM(R0.inv))}</div><div class="two"><div><span class="lb">Leads needed</span><b>${pcN(R0.leads)}</b></div><div><span class="lb">Profit margin</span><b>${d(pcP(R0.margin))}</b></div></div></section>`;
+    const row=(l,x,c)=>`<div class="pcfr ${c||""}"><i></i><span>${l}</span><b>${pcN(x)}</b></div>`,ln=(l,x,sign)=>`<div><span>${l}</span><b>${sign}${pcM(Math.abs(x))}</b></div>`;
+    const brk=`<section class="card" aria-label="Breakdown"><div class="ch"><h2>Breakdown</h2><span class="count">${pcN(R0.shipped)} parcels shipped</span></div>
+      <div class="pcfun">${row("Leads",R0.leads)}${row("Confirmed",R0.confirmed)}${row("Delivered",R0.delivered,"g")}${row("Returned",R0.returned,"r")}</div>
+      <details class="pcx"><summary><span>Courier sends you</span><b>${d(pcM(R0.remit))}</b>${ic("right",14)}</summary><div class="pcl2">${ln("Collected at the door",R0.gross,"+")}${ln("Courier keeps (delivery fees)",R0.feeW,"−")}</div></details>
+      <details class="pcx"><summary><span>Money to put in</span><b>${d(pcM(R0.inv))}</b>${ic("right",14)}</summary><div class="pcl2">${ln("Ads",R0.adS,"")}${ln("Agent commission",R0.comS,"")}${ln("Product",R0.prodS,"")}${ln("Stock recovered (credit)",R0.rec,"−")}${ln("Packaging",R0.packS,"")}${ln("Return fees",R0.retS,"")}</div></details>
+      <div class="pcpf"><span>Profit</span><b class="${sg(R0.profit)}">${d(S(R0.profit))}</b></div>
+      <div class="pctl"><div><small>Margin</small><b class="${sg(R0.margin)}">${d(pcP(R0.margin))}</b></div><div><small>ROI</small><b class="${sg(R0.roi)}">${d(pcP(R0.roi))}</b></div><div><small>Profit per delivered</small><b class="${sg(R0.ppd)}">${d(S(R0.ppd))}</b></div><div><small>Cost per delivered</small><b>${d(pcM(R0.cpd))}</b></div></div></section>`;
+    const U=R0.delivered>0?1/R0.delivered:0,q=n=>{const x=n*U;return(Math.round(x*100)/100).toLocaleString("en-US",{maximumFractionDigits:2});},h1=h&&U>0,
+      l1=(l,hint,x,sign,cls)=>`<div><span>${l}${hint?`<small>${hint}</small>`:""}</span><b class="${cls||""}">${h1?(x===0?"":sign+" ")+pcM(Math.abs(x)):"—"}</b></div>`,
+      tot=(x,c)=>`<b class="${h1?c:""}">${h1?(x<0?"− ":"")+pcM(Math.abs(x)):"—"}</b>`;
+    const one=`<section class="card pc1" aria-label="For 1 piece"><div class="ch"><h2>For 1 piece</h2><span class="count">one delivered order</span></div>
+      <details class="pcx" open><summary>${ic("right",14)}<span>Courier sends you</span>${tot(R0.remit*U,"pcpos")}</summary><div class="pcl2">${l1("Collected at the door","× 1",R0.gross*U,"")}${l1("Courier keeps","delivery fee",R0.feeW*U,"−")}</div></details>
+      <details class="pcx" open><summary>${ic("right",14)}<span>Total invested</span>${tot(-R0.inv*U,"pcneg")}</summary><div class="pcl2 out">${l1("Ads",`× ${q(R0.leads)} leads`,R0.adS*U,"−")}${l1("Agent commission",`× ${q(PCV.trig==="delivered"?R0.delivered:R0.confirmed)} ${PCV.trig==="delivered"?"delivered":"confirmed"}`,R0.comS*U,"−")}${l1("Product",`× ${q(R0.shipped)} shipped`,R0.prodS*U,"−")}${l1("Stock recovered","resellable returns",R0.rec*U,"+",R0.rec>0&&h1?"pcpos":"")}${l1("Packaging",`× ${q(R0.shipped)}`,R0.packS*U,"−")}${l1("Return fees",`× ${q(R0.returned)}`,R0.retS*U,"−")}</div></details>
+      <div class="pc1band${h1&&R0.profit<0?" neg":""}"><span>Profit</span><b class="${sg(R0.ppd)}">${h1?S(R0.ppd):"—"}</b></div></section>`;
+    const cln=`<section class="card" aria-label="Clean profit"><div class="ch"><h2>Clean profit</h2><span class="count">after other charges</span></div>
+      <div class="pcband"><b class="${sg(R0.profit)}">${d(S(R0.profit))}</b> − <b>${pcM(R0.extra)}</b> = <b class="${sg(R0.clean)}">${d(S(R0.clean))}</b></div>
+      <div class="pctl"><div><small>Clean margin</small><b class="${sg(R0.cmargin)}">${d(pcP(R0.cmargin))}</b></div><div><small>Clean ROI</small><b class="${sg(R0.croi)}">${d(pcP(R0.croi))}</b></div></div></section>`;
+    const cur=R0.r*100,be=R0.be,lo=be!=null&&cur<be-1e-9;
+    const bev=`<section class="card" aria-label="Break-even"><div class="ch"><h2>Break-even</h2><span class="count">delivery rate</span></div><div class="pcbe">${!h||R0.unreach?`<div class="big">—</div><p>The delivery rate where the profit is exactly 0, with the same goal and costs.</p>`
+      :be==null?`<div class="big">—</div><p>No delivery rate makes this goal profitable. Change the price or the costs.</p>`
+      :`<div class="big">${be.toFixed(1)}%</div><p>The delivery rate where the profit is exactly 0, with the same goal and costs.</p><div class="pcbar${lo?" lo":""}" role="img" aria-label="Your delivery rate ${cur.toFixed(1)}%, break-even ${be.toFixed(1)}%"><i style="width:${Math.min(100,cur)}%"></i><em style="left:calc(${Math.min(100,be)}% - 1px)"></em></div><div class="pcbl"><span>Yours: ${cur.toFixed(1)}%</span><span>Break-even: ${be.toFixed(1)}%</span></div>
+        <p class="${lo?"pclo":"pcok"}">${lo?`Below break-even: deliver ${(be-cur).toFixed(1)} points more to stop losing money.`:`Above break-even by ${(cur-be).toFixed(1)} points.`}</p>`}</div></section>`;
+    const op=$$("#pcr details",box).map(x=>x.open);$("#pcr",box).innerHTML=sum+brk+one+cln+bev;$$("#pcr details",box).forEach((x,i)=>{if(op.length)x.open=!!op[i];});};
+  const wireO=()=>{$$("[data-ol]",box).forEach(x=>x.oninput=()=>{v.other[+x.dataset.ol].l=x.value;});$$("[data-oa]",box).forEach(x=>x.oninput=()=>{v.other[+x.dataset.oa].a=x.value;res();});
+    $$("[data-orm]",box).forEach(x=>x.onclick=()=>{v.other.splice(+x.dataset.orm,1);if(!v.other.length)v.other.push({l:"",a:""});$("#pco",box).innerHTML=oth();wireO();res();});
+    $("#pcadd",box).onclick=()=>{v.other.push({l:"",a:""});$("#pco",box).innerHTML=oth();wireO();const L=$$("[data-ol]",box);L[L.length-1].focus();};};
+  $$("[data-pc]",box).forEach(x=>{x.oninput=x.onchange=()=>{v[x.dataset.pc]=x.value;res();};});wireO();res();
+  const g=$('[data-pc="goal"]',box);if(g&&!matchMedia("(max-width:760px)").matches)g.focus();}
 async function pFinances(P){
   await fnDoc();if(view.a!=="finances")return;if(!FNV.date)FNV.date=todayS();
   const D=fnNow(),sc=fnScope(),[a,b]=fnRange(),ALL=fnAll(),ids=new Set(D.spaces.map(x=>x.id)),inP=e=>e.d>=a&&e.d<=b,PER=ALL.filter(inP),sum=f=>fnSum(PER.filter(f));
   const home=`<a href="#finances" style="display:inline-flex;align-items:center;gap:6px">${ic("wallet",15)}Finances</a><span class="sep">/</span>`,cat=sc.s?fnCatOf(sc.s):null;
-  topBar(sc.t==="all"?crumb("wallet","Finances"):sc.t==="personal"?home+"<b>Personal expenses</b>":sc.t==="debt"?home+"<b>Debt</b>":sc.t==="bizall"?home+"<b>Businesses</b>":sc.t==="compare"?home+"<b>Compare &amp; analyse</b>":sc.t==="cat"?home+`<b>${esc(sc.c.name)}</b>`:sc.t==="none"?home+"<b>No category</b>"
+  topBar(sc.t==="all"?crumb("wallet","Finances"):sc.t==="personal"?home+"<b>Personal expenses</b>":sc.t==="debt"?home+"<b>Debt</b>":sc.t==="bizall"?home+"<b>Businesses</b>":sc.t==="compare"?home+"<b>Compare &amp; analyse</b>":sc.t==="calc"?home+"<b>Profit calculator</b>":sc.t==="cat"?home+`<b>${esc(sc.c.name)}</b>`:sc.t==="none"?home+"<b>No category</b>"
     :home+(cat?`<a href="#finances/c/${cat.id}">${esc(cat.name)}</a><span class="sep">/</span>`:"")+(sc.t==="space"?`<b>${esc(sc.s.name)}</b>`:`<a href="#finances/${sc.s.id}">${esc(sc.s.name)}</a><span class="sep">/</span><b>${esc(sc.p.name)}</b>`));
   const stat=(l,v,i,h,tb,tf)=>`<div class="card stat"><span class="tile" style="background:${tb};color:${tf}">${ic(i,19)}</span><div><div class="num">${v}</div><div class="lb">${l}</div><div class="hn">${h}</div></div></div>`;
   const cnt=n=>n+(n===1?" entry":" entries"),four=(T,L)=>[stat("Income",fnBig(T.inc),"plus",cnt(L.filter(e=>e.k==="in").length),"#E3F7EC","#15803D"),stat("Charges",fnBig(T.out),"download",cnt(L.filter(e=>e.k==="out").length),"#FDECEB","#C2302A"),stat("Profit",fnBig(T.net),"wallet","income − charges","#E5EFFD","#0A4FB8"),stat("Margin",T.mg==null?"—":fnPctT(T.mg),"spark","of the income is kept","#EDE9FE","#5B21B6")].join("");
@@ -1238,7 +1303,7 @@ async function pFinances(P){
   let SCH=null;
   const bar=`<div class="ckbar fnbar" style="margin-top:24px"><button type="button" class="ib sm" id="fnprev" aria-label="Before"${FNV.mode==="all"?" disabled":""}>${ic("left")}</button><button type="button" class="ib sm" id="fnnext" aria-label="After"${FNV.mode==="all"?" disabled":""}>${ic("right")}</button><h2>${esc(fnLabel())}</h2>${now?"":`<button type="button" class="btn g sm" id="fnnow">${nowL}</button>`}${FNV.mode==="custom"?`<span class="fnrg"><input class="in sm" type="date" id="fnfrom" aria-label="From" value="${esc(FNV.from)}"><span>to</span><input class="in sm" type="date" id="fnto" aria-label="To" value="${esc(FNV.to)}"></span>`:""}
         <div class="seg" role="group" aria-label="Period">${[["day","Day"],["month","Month"],["year","Year"],["all","All"],["custom","Custom"]].map(([k,l])=>`<button type="button" data-fnmode="${k}" class="${FNV.mode===k?"on":""}">${l}</button>`).join("")}</div></div>`;
-  const entries=`<section class="card fn2" style="margin-top:20px" aria-label="Entries"><div class="ch"><h2>${sc.t==="personal"?"Expenses":"Entries"}</h2><span class="count" id="fnc"></span>${sc.t==="personal"?"":`<span class="hmdl fnbal" id="fnbal" title="Income minus charges of the entries shown"></span>`/* SERVER: balance */}<div class="r">${sc.t==="personal"?"":`<select class="in sm" id="fnwho" aria-label="Added by" style="width:auto;max-width:200px"></select>`}<input class="in sm" id="fnq" placeholder="Search" aria-label="Search the entries" style="width:170px" value="${esc(FNF.q)}"></div></div><div class="fn2g${sc.t==="personal"?" one":""}" id="fn2"></div></section>`;
+  const entries=`<section class="card fn2" style="margin-top:20px" aria-label="Entries"><div class="ch"><h2>${sc.t==="personal"?"Expenses":"Entries"}</h2><span class="count" id="fnc"></span>${sc.t==="personal"?"":`<span class="hmdl" id="fnnet"></span>`}<div class="r">${sc.t==="personal"?"":`<select class="in sm" id="fnwho" aria-label="Added by" style="width:auto;max-width:200px"></select>`}<input class="in sm" id="fnq" placeholder="Search" aria-label="Search the entries" style="width:170px" value="${esc(FNF.q)}"></div></div><div class="fn2g${sc.t==="personal"?" one":""}" id="fn2"></div></section>`;
   const head=(lead,title,sub,more,btn)=>`<div class="ph"><div class="grow">${lead}<div style="min-width:0"><h1 class="pt">${esc(title)}</h1><p>${sub}</p></div></div>${more&&!MGR?`<button type="button" class="ib" id="fnmore" aria-label="More">${ic("dots",17)}</button>`:""}${MGR?btn.replace(/<button type="button" class="btn g" id="fnnew">[\s\S]*?<\/button>/,""):btn}</div>`;
   const addB=`<button type="button" class="btn p" id="fnadd">${ic("plus",15)}New entry</button>`;
   let html="",pre={},more=null,L=[];
@@ -1256,7 +1321,7 @@ async function pFinances(P){
           <a class="card fnhc" href="#finances/businesses"><div class="fnhct">${ic("spark",16)}All finances${ic("right",14)}</div><div class="fnhcl"><span>Profit<b class="${BS.net<0?"fnneg":""}">${fnM(BS.net)}</b></span><span>Margin<b>${BS.mg==null?"—":fnPctT(BS.mg)}</b></span></div></a>
           <a class="card fnhc" href="#finances/personal"><div class="fnhct">${ic("user",16)}Personal${ic("right",14)}</div><div class="fnhcl"><span>Spent<b class="fnneg">${fnM(PS.out)}</b></span></div></a>
           <a class="card fnhc" href="#finances/debt"><div class="fnhct">${ic("card",16)}Debt${ic("right",14)}</div><div class="fnhcl"><span>Left to pay<b class="${DT.l>0?"fnneg":""}">${fnM(DT.l)}</b></span></div></a></div>
-        <h2 class="fnsph">Spaces</h2><div class="fnsps">${fnCats().map(c=>sp("#finances/c/"+c.id,catIc(c),c.name,"#EDE9FE","#6D28D9")).join("")}${sp("#finances/businesses","folder","Businesses","#E5EFFD","#0A4FB8")}${sp("#finances/personal","user","Personal","#E2E8F0","#334155")}${sp("#finances/debt","card","Debt","#FDECEB","#C2302A")}${sp("#finances/compare","chart","Compare & analyse","#E0F2FE","#0369A1")}</div>`;
+        <h2 class="fnsph">Spaces</h2><div class="fnsps">${fnCats().map(c=>sp("#finances/c/"+c.id,catIc(c),c.name,"#EDE9FE","#6D28D9")).join("")}${sp("#finances/businesses","folder","Businesses","#E5EFFD","#0A4FB8")}${sp("#finances/personal","user","Personal","#E2E8F0","#334155")}${sp("#finances/debt","card","Debt","#FDECEB","#C2302A")}${sp("#finances/compare","chart","Compare & analyse","#E0F2FE","#0369A1")}${MGR?"":sp("#finances/calculator","calc","Profit calculator","#E5EFFD","#0A4FB8")}</div>`;
     more=[{label:"Dollar rate (1 $ = "+fnN(D.rate)+" DH)",icon:"edit",run:fnRateDlg}];}
   else if(sc.t==="bizall"){const L2=PER.filter(e=>ids.has(e.s));L=L2;const T=fnSum(L2),loose=D.spaces.filter(s=>!fnCatOf(s));SCH=[fnProfitRun(ids),"How your businesses are doing"];
     const g=(c,list)=>list.length?`<h3 class="fnsph3">${c?`<a href="#finances/c/${c.id}">${ic(catIc(c),15)}${esc(c.name)}</a>`:`<span>${ic("folder",15)}${fnCats().length?"No category":"Businesses"}</span>`}</h3><div class="fnsps">${list.map(bizLab).join("")}</div>`:"";
@@ -1275,6 +1340,7 @@ async function pFinances(P){
       +entries;
     more=sc.t==="space"?[{label:"Share with a partner…",icon:"users",run:()=>fnShareDlg(s0)},{label:"Edit business",icon:"edit",run:()=>fnSpaceDlg(s0)},{label:"New project",icon:"plus",run:()=>fnProjDlg(s0)},{label:"New debt for this business",icon:"card",run:()=>fnDebtDlg(null,{s:s0.id})},"-",{label:"Delete business",icon:"trash",danger:true,run:()=>fnSpaceDel(s0)}]
       :[{label:"Rename project",icon:"edit",run:()=>fnProjDlg(s0,sc.p)},"-",{label:"Delete project",icon:"trash",danger:true,run:()=>fnProjDel(s0,sc.p)}];}
+  else if(sc.t==="calc"){html=head(`<span class="ctile" style="background:#E5EFFD;color:#0A4FB8">${ic("calc",22)}</span>`,"Profit calculator","Say how many delivered orders you want. It works backwards: leads, confirmed and shipped orders, the money to put in and the profit.",false,"")+`<div id="fncalc"></div>`;}
   else if(sc.t==="compare"){html=head(`<span class="ctile" style="background:#E0F2FE;color:#0369A1">${ic("chart",22)}</span>`,"Compare & analyse","Choose what to look at and two periods. Everything is put side by side.",false,"")+`<div id="fncmp"></div>`;}
   else if(sc.t==="personal"){L=PER.filter(e=>e.s==="personal");const T=fnSum(L),BS=sum(e=>ids.has(e.s));pre={s:"personal",k:"out"};
     html=head(`<span class="ctile" style="background:#E2E8F0;color:#334155">${ic("user",22)}</span>`,"Personal expenses",MGR?"Karim’s personal expenses, shared with you. They are not counted in the profit of the businesses.":"What you spend for yourself. It is not counted in the profit of your businesses.",false,addB)
@@ -1309,6 +1375,7 @@ async function pFinances(P){
   $$("[data-fndm]",P).forEach(x=>x.onclick=()=>{const d=dbt(x.dataset.fndm);menu(x,[...(fnLeft(d)?[{label:"Pay back…",icon:"check",run:()=>fnPayDlg(d)}]:[]),{label:"Edit",icon:"edit",run:()=>fnDebtDlg(d)},"-",{label:"Delete",icon:"trash",danger:true,run:()=>{const k=D.debts.indexOf(d);D.debts.splice(k,1);fnSave();re();toast("Debt deleted",{label:"Undo",run:()=>{D.debts.splice(Math.min(k,D.debts.length),0,d);fnSave();re();}});}}]);});
   if(q("#fn2"))fnTwo(P,L,sc,pre);
   if(q("#fncmp"))fnCompare(q("#fncmp"));
+  if(q("#fncalc"))fnCalc(q("#fncalc"));
 }
 /* ---------- Vision board: named boards to dream and plan on (index wsv/main, one diagram doc per board at wsv/<id>). Uses the Diagram tool. Boards keep the order they were made in. ---------- */
 let _vbP=null;const VBP=id=>"wsv/"+id;
@@ -2221,7 +2288,7 @@ const calVbTodos=()=>vbScope(null).flatMap(b=>{const d=DS.docs[VBP(b.id)];return
 const evDn=(e,s)=>(e.dn||[]).includes(s);/* SERVER: e.dn = the days (occurrence starts) marked done */
 function calDay(s,occ){const k=o=>o.e.t1&&o.en===o.s?o.e.t1:"";return{ev:occ.filter(o=>o.s<=s&&o.en>=s).sort((x,y)=>k(x)<k(y)?-1:k(x)>k(y)?1:0),td:CAV.todos?[...todosNow().filter(t=>t.due===s&&(!CAV.biz||t.biz===CAV.biz)),...(CAV.biz?[]:calVbTodos().filter(t=>t.due===s))]:[]};}
 function evChip(o,showT=true){const e=o.e,b=evBiz(e),dn=evDn(e,o.s);return `<button type="button" class="cchip${dn?" cdn":""}" data-ev="${e.id}" data-occ="${o.s}" style="${b?bvars(b.color):""}" title="${dn?"Done · ":""}${esc(e.title)}">${showT&&e.t1&&o.en===o.s?`<time>${e.t1}</time>`:""}<span>${esc(e.title)}</span></button>`;}
-const tdChip=t=>t.vb?`<button type="button" class="cchip ctd${t.done?" cdn":""}" data-cvb="${t.vb}" title="${t.done?"Done · ":""}To-do on the vision board “${esc(t.vbt)}”: ${esc(t.text)}">${ic("spark",12)}<span>${esc(t.text)}</span></button>`:`<button type="button" class="cchip ctd${t.done?" cdn":""}" data-ctd="${t.id}" title="${t.done?"Done · ":""}To-do: ${esc(t.text)}">${ic("check",12)}<span>${esc(t.text)}</span></button>`;
+const tdChip=t=>t.vb?`<button type="button" class="cchip ctd${t.done?" cdn":""}" data-cvb="${t.vb}" title="${t.done?"Done · ":""}To-do on the vision board “${esc(t.vbt)}”: ${esc(t.text)}">${ic("spark",12)}<span>${esc(t.text)}</span></button>`:`<button type="button" class="cchip ctd${t.done?" cdn":""}" data-ctd="${t.id}" title="${t.done?"Done · ":""}To-do: ${esc(t.text)}"><span>${esc(t.text)}</span></button>`;
 const vbTdRow=t=>`<div class="row td"><span class="ltile ctdt">${ic("spark",16)}</span><span class="tx"><button type="button" class="tdt" data-cvb="${t.vb}">${esc(t.text)}</button><span class="tdm"><span class="badge ctdb">To-do · vision board “${esc(t.vbt)}”</span></span></span>${t.done?`<span class="ist s-ok">${ic("tick",13)}Done</span>`:""}</div>`;
 function evRow(o,opt={}){const e=o.e,b=evBiz(e),ps=[],mt=false,st=evDn(e,o.s)?["Done","ok"]:null;/* SERVER: done */
   return `<div class="row td evr"><span class="ltile"${b?` style="${bvars(b.color)};background:var(--bt);color:var(--bc);border-color:transparent"`:""}>${ic(mt?"users":"calendar",16)}</span>
@@ -4141,7 +4208,7 @@ let MC=null;
 const PARTURL={};
 const mdSrc=it=>TMPIMG[it.id]||PARTURL[it.id]||(it.aid?"/_blob/"+it.aid:it.src||"");
 const mdPoster=it=>it.pa?"/_blob/"+it.pa:it.ps||"";
-const fmtDur=s=>{if(!s||!isFinite(s))return "";s=Math.round(s);/* SERVER: p2 only existed inside hmMoney, so voice notes with a length broke the Voice page */const p2=n=>String(n).padStart(2,"0");const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+":"+p2(m):m)+":"+p2(x);};
+const fmtDur=s=>{if(!s||!isFinite(s))return "";const p2=n=>String(n).padStart(2,"0");s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+":"+p2(m):m)+":"+p2(x);};
 const fmtMB=b=>b>=1048576?(b/1048576).toFixed(b>=1e8?0:1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
 function renderMedia(p,pg,d){if(!Array.isArray(d.items))d.items=[];const vid=pg.kind==="videos",W=vid?"videos":"images";
   MC={p,pg,path:pathOf(pg),d,vid,q:""};

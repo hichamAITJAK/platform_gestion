@@ -357,20 +357,6 @@ a.row:hover{background:#FAFBFC}
 .pop:not(.lpop) button.dan{color:var(--danger)}.pop:not(.lpop) button.dan svg{color:var(--danger)}
 .pop hr{border:0;border-top:1px solid var(--border);margin:6px 0}
 .pop .lab{font-size:var(--t-xs);color:var(--muted);font-weight:600;padding:6px 10px 4px}
-/* SERVER: lists (select.in) drawn like the app's menus (.pop) instead of the Windows list, at Karim's request; Chrome/Edge only, other browsers keep their normal list. Lists with "multiple" stay as they are. */
-@supports (appearance:base-select){
-select.in:not([multiple]),select.in:not([multiple])::picker(select){appearance:base-select}
-select.in:not([multiple]){align-items:center;white-space:nowrap}
-select.in:not([multiple])::picker-icon{display:none}
-select.in:not([multiple])::picker(select){background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--sh-pop);padding:6px;margin-block:4px;max-height:min(340px,70vh);overflow:auto}
-select.in:not([multiple]) optgroup{font-size:var(--t-xs);color:var(--muted);font-weight:600;padding:6px 0 0}
-select.in:not([multiple]) optgroup+optgroup{border-top:1px solid var(--border);margin-top:6px}
-select.in:not([multiple]) option{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:var(--r-sm);font-size:var(--t-sm);font-weight:500;color:var(--text);cursor:pointer;white-space:nowrap}
-select.in:not([multiple]) option:hover,select.in:not([multiple]) option:focus-visible{background:var(--hover);outline:none}
-select.in:not([multiple]) option:checked{background:var(--accent-t);color:var(--accent-fg)}
-select.in:not([multiple]) option:disabled{color:var(--muted);background:none;cursor:default}
-select.in:not([multiple]) option::checkmark{order:1;margin-left:auto;color:var(--accent)}
-}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--text);color:#fff;padding:10px 16px;border-radius:var(--r);font-size:var(--t-sm);font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:120;box-shadow:var(--sh-pop);display:flex;gap:12px;align-items:center}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .toast button{color:#9CC3FF;font-weight:700}
@@ -670,7 +656,7 @@ table.lbtbl th{background:#F6F7F9}
 .cchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cchip time{font-weight:500;opacity:.85;flex:none}
 .cchip svg{flex:none}
-.cchip.ctd{background:#FEF3C7;color:#92400E;font-weight:600}/* SERVER: simple badge like an event (no bar, no icon) */.cchip.ctd svg{display:none}
+.cchip.ctd{background:#FEF3C7;color:#92400E;font-weight:600;box-shadow:none}
 .ctogs{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-sm);font-weight:600;color:var(--muted);margin-right:8px;white-space:nowrap}
 .cks{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.cks.cev{background:var(--accent-t);box-shadow:inset 0 0 0 1px #C9DCFA}.cks.ctdw{background:#FEF3C7;box-shadow:inset 0 0 0 1px #FCD34D}
 .cks.cdnk{background:#DCFCE7;box-shadow:inset 0 0 0 1px #86EFAC}
@@ -1103,8 +1089,61 @@ table.t th:last-child,table.t td:last-child{padding-left:0;padding-right:8px}
 /* entry author (v126) + roles (v128) */
 .fnlro{font-weight:600;color:inherit}.urole{display:inline-flex;align-items:center;gap:4px}.urole.pt{background:#EEF4FE;color:#0A4FB8}.srl{display:none}@media (max-width:760px){table.t .hrl{display:none}.srl{display:inline}}
 .fnby{display:inline-flex;align-items:center;gap:4px;margin-left:6px;white-space:nowrap}.fnby::before{content:"·";margin-right:2px}
-.fnbyadd{font-size:10.5px;opacity:.8;font-weight:500}/* SERVER */
 .fnbyi{display:inline-grid;place-items:center;min-width:16px;padding:0 3px;height:16px;border-radius:5px;background:#EEF4FE;color:#0A4FB8;font-size:9px;font-weight:700}
+/* v129: entry author "added by" small, entries total chip */
+.fnby small{font-size:10.5px;opacity:.8;font-weight:inherit}
+#fnnet{margin-left:2px}
+/* v129: every single select opens like the app menus (browsers that support it) */
+@supports (appearance:base-select){
+select.in:not([multiple]),select.in:not([multiple])::picker(select){appearance:base-select}
+select.in:not([multiple])::picker-icon{display:none}
+select.in:not([multiple]){display:flex;align-items:center;line-height:1.2}
+select.in.sm:not([multiple])[style*="width:auto"]{display:inline-flex}
+select.in:not([multiple])::picker(select){background:var(--card,#fff);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--sh-pop);padding:6px;margin-top:4px;max-height:min(360px,60vh);overflow:auto}
+select.in:not([multiple]) option{display:flex;align-items:center;gap:8px;min-height:34px;padding:0 10px;border-radius:var(--r-sm);font-size:var(--t-sm);color:var(--text,#16161A);cursor:pointer;outline:none}
+select.in:not([multiple]) option:hover,select.in:not([multiple]) option:focus-visible{background:var(--hover)}
+select.in:not([multiple]) option:checked{background:var(--accent-t);color:var(--accent-fg);font-weight:600}
+select.in:not([multiple]) option::checkmark{order:1;margin-left:auto;content:"✓";color:var(--accent-fg)}
+select.in:not([multiple]) option:disabled{opacity:.5;cursor:default}
+select.in:not([multiple]) optgroup{font-size:var(--t-xs);font-weight:600;color:var(--muted-fg,var(--muted));padding:6px 4px 2px}
+select.in:not([multiple]) optgroup+optgroup{border-top:1px solid var(--border);margin-top:4px;padding-top:8px}
+select.in:not([multiple]) optgroup option{font-weight:400;margin:0 -4px}
+select.in:not([multiple]) optgroup option:checked{font-weight:600}
+}
+/* v130: Profit calculator (Finances) */
+.pcg{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start;margin-top:20px}
+.pcl{display:grid;gap:16px;min-width:0}.pcr{display:grid;gap:16px;position:sticky;top:16px;min-width:0}
+.pcc .ch .tile{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;flex:none}
+.pcc .ch .tile svg{width:16px;height:16px}
+.pcf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;padding:16px 20px 20px}.pcf.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pcf .field{margin:0}.pcu{position:relative}.pcu .in{padding-right:46px}.pcu>i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-style:normal;font-size:var(--t-sm);color:var(--muted);pointer-events:none}
+.pccm{display:flex;gap:8px}.pccm .pcu{flex:1;min-width:0}.pccm select{width:auto;flex:none}
+.pco{padding:6px 20px 16px}.pcor{display:grid;grid-template-columns:minmax(0,1fr) 160px 34px;gap:8px;align-items:center;margin-top:8px}
+.pcsum{background:var(--accent);color:#fff;border:0;padding:20px}.pcsum .lb{font-size:var(--t-sm);opacity:.85}.pcsum .big{font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin:4px 0 16px;font-variant-numeric:tabular-nums}
+.pcsum .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid rgba(255,255,255,.22);padding-top:14px}.pcsum .two b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.pcsum p{margin:0;font-size:var(--t-sm);line-height:1.5}
+.pcfun{padding:8px 20px 4px}.pcfr{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:var(--t-sm)}.pcfr i{width:4px;align-self:stretch;border-radius:4px;background:#CBD2DC}.pcfr.g i{background:#16A34A}.pcfr.r i{background:#DC2626}
+.pcfr span{flex:1}.pcfr b{font-variant-numeric:tabular-nums}
+.pcx{border-top:1px solid var(--border)}.pcx summary{display:flex;align-items:center;gap:8px;padding:12px 20px;cursor:pointer;list-style:none;font-size:var(--t-sm);font-weight:600}.pcx summary::-webkit-details-marker{display:none}
+.pcx summary span{flex:1}.pcx summary svg{transition:transform .15s;color:var(--muted)}.pcx[open] summary svg{transform:rotate(90deg)}
+.pcl2{padding:0 20px 10px}.pcl2 div{display:flex;gap:10px;padding:5px 0;font-size:var(--t-sm);color:var(--muted)}.pcl2 div span{flex:1}.pcl2 div b{font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+.pcpf{display:flex;align-items:center;gap:10px;padding:14px 20px;border-top:1px solid var(--border)}.pcpf span{flex:1;font-weight:600}.pcpf b{font-size:18px;font-variant-numeric:tabular-nums}
+.pctl{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 20px 18px}.pctl div{background:var(--soft);border-radius:var(--r);padding:10px 12px}.pctl small{display:block;font-size:var(--t-xs);color:var(--muted)}.pctl b{font-size:16px;font-variant-numeric:tabular-nums}
+.pcpos{color:#15803D}.pcneg{color:#C2302A}
+.pc1 .pcx summary b{font-size:var(--t-sm)}.pc1 .pcx summary svg{order:-1;transform:rotate(0)}.pc1 .pcx[open] summary svg{transform:rotate(90deg)}
+.pc1 .pcl2{margin:0 20px 12px 27px;padding:0 0 0 12px;border-left:2px solid #BBF7D0}.pc1 .pcl2.out{border-left-color:#FECACA}
+.pc1 .pcl2 div span small{font-size:11.5px;color:var(--muted);opacity:.85;margin-left:4px;font-variant-numeric:tabular-nums}
+.pc1 .pcl2 div b.pcpos{color:#15803D}
+.pc1band{display:flex;align-items:center;gap:10px;margin:4px 16px 16px;padding:14px 16px;border-radius:var(--r-lg);background:#EAF7EF}.pc1band.neg{background:#FDECEB}
+.pc1band span{flex:1;font-weight:600;font-size:var(--t-sm)}.pc1band b{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.pcband{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:14px 20px;font-size:var(--t-sm);color:var(--muted)}.pcband b{color:var(--text);font-variant-numeric:tabular-nums}.pcband b.pcpos{color:#15803D}.pcband b.pcneg{color:#C2302A}
+.pcbe{padding:4px 20px 18px}.pcbe .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}.pcbe p{margin:6px 0 0;font-size:var(--t-sm);color:var(--muted);line-height:1.5}
+.pcbar{position:relative;height:10px;border-radius:6px;background:var(--soft);margin:14px 0 6px;box-shadow:inset 0 0 0 1px var(--border)}.pcbar>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:#16A34A}.pcbar.lo>i{background:#F59E0B}
+.pcbar>em{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);border-radius:2px}
+.pcbl{display:flex;justify-content:space-between;font-size:var(--t-xs);color:var(--muted)}
+.pcbe p.pcok{color:#15803D;font-weight:600}.pcbe p.pclo{color:#B45309;font-weight:600}
+@media (max-width:1000px){.pcg{grid-template-columns:minmax(0,1fr)}.pcr{position:static}}
+@media (max-width:760px){.pcf,.pcf.c3{grid-template-columns:minmax(0,1fr)}.pcor{grid-template-columns:minmax(0,1fr) 110px 34px}}
 /* ===== legacy tools (Block note, Phase table, Table) — v54 rules, mapped to B1 tokens ===== */
 .leg,#pop,.lpop,.fbar,.fpanel,.lcard,#dlgRoot{--fg:#16161A;--muted-fg:#5F5F6B;--muted:#F2F4F7;--border:#E7E9EE;--bg:#fff;--primary:#0A66E8;--primary-fg:#fff;--ring:#A6ABB5;--focus:#0A66E8;--danger:#C2302A;--font:var(--f);--border-2:#D9DCE2;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--side:#FAFBFC}
 .t-orange{--h:#F6C9A0;--hf:#6B3409;--c:#FCEEE2;--b:#EBC19B;--k:#C2620E}
